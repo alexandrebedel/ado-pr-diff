@@ -1,0 +1,93 @@
+# Features
+
+[Reading the diff](#reading-the-diff) · [File tree](#file-tree) · [Comparing updates](#comparing-updates) · [Links to lines](#links-to-lines) · [Search](#search) · [Comments](#comments) · [Reviews](#reviews) · [Build results](#build-results) · [Keyboard shortcuts](#keyboard-shortcuts)
+
+## Reading the diff
+
+- The whole pull request on one page: files stacked, sticky file headers, changed-line counts, and a **Viewed** checkbox synced with Azure DevOps.
+- Syntax highlighting on every file, added files included (C#, TypeScript, HTML, SCSS, SQL, JSON, YAML, PowerShell…).
+- Changed words highlighted inside the line.
+- Collapsed context with expand buttons.
+- Unified or split view, hide whitespace, wrap long lines.
+- Generated and lock files (`package-lock.json`, `*.Designer.cs`, `*.g.cs`, `*.min.js`, `generated/` folders…) are collapsed by default with a **Generated** badge. You can change this in the gear menu.
+- Invisible and bidirectional characters, including lone line endings and filler characters, are flagged in the diff and in paths, with a warning at the top of the file.
+- A file where only line endings or non-UTF-8 bytes changed says so, instead of "No changes".
+- Colors follow the Azure DevOps theme (background, text, borders, accent color, dark mode).
+- No flash on load: the native view is hidden from the page's very first render.
+- **ADO view** switches back to the native view. The **GitHub view** pill brings the extension back.
+
+## File tree
+
+- Filter files by name.
+- Filter by extension, with a count for each one.
+- Hide the files you've already viewed.
+- Resize it by dragging the divider. Double-click the divider to go back to the default width.
+- Icons in color ([Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)) or minimal (GitHub style).
+- Clicking a file expands it, even if it's marked as viewed, and outlines it in blue.
+
+## Comparing updates
+
+- Pick the pull request updates to compare with checkboxes: click for one update, <kbd>Shift</kbd>+click for a range, or **All changes**.
+- An Azure DevOps URL that names updates (`iteration`, `base`) opens the same comparison.
+- When the author pushes new updates while you review, a banner offers **View new changes** (only what's new) or **View all changes** (the full, updated diff). It checks every minute while the tab is visible, on active pull requests.
+
+## Links to lines
+
+- Click a line number to copy a link to it, <kbd>Shift</kbd>+click for a range. The line gets highlighted.
+- The link pins the compared updates. Opening it expands and highlights the lines, even in a file hidden by your filters.
+- Without the extension, the same link opens the file in the native Azure DevOps view, on the same updates.
+
+## Search
+
+- <kbd>Ctrl</kbd>+<kbd>F</kbd> in the view, or the magnifier button. Press <kbd>Ctrl</kbd>+<kbd>F</kbd> a second time to get the browser's own search.
+- It searches the whole pull request, including collapsed context and files that aren't loaded yet.
+- <kbd>Enter</kbd> and <kbd>Shift</kbd>+<kbd>Enter</kbd> go to the next or previous match, expanding context when needed.
+
+## Comments
+
+- Threads sit on their lines. Read, reply, resolve and reactivate them in place.
+- Start a new thread with the **+** button that shows up when you hover a line.
+- Comment on a whole file with the **+** button in its header. The thread shows at the top of the file.
+- Edit and delete your own comments. Like a comment, with a counter.
+- The commented part of the line is highlighted.
+- Suggestions show with syntax highlighting, as a small diff, or marked **Applied** once the code already contains them.
+- Drafts of comments and replies are kept for 7 days. After a reload, the editor reopens where it was, with your text.
+
+### Markdown editor
+
+- **Write** and **Preview** tabs.
+- Toolbar for headings, bold, italic, quotes, code, links, lists and task lists.
+- <kbd>Ctrl</kbd>+<kbd>B</kbd> bold, <kbd>Ctrl</kbd>+<kbd>I</kbd> italic, <kbd>Ctrl</kbd>+<kbd>K</kbd> link, <kbd>Ctrl</kbd>+<kbd>E</kbd> code, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> submit. Lists continue on their own.
+- Suggest a code change for the commented line.
+- Attach files by pasting, dragging and dropping, or clicking. They're stored as pull request attachments.
+- `@` mentions with suggestions for people and groups in your organization. Mentions show as names while you write and in threads, and Azure DevOps notifies the people mentioned.
+
+## Reviews
+
+- **Start a review** keeps your comments pending, with a **Pending** badge. They're stored in your browser until you submit, and shared between tabs open on the same pull request.
+- **Review changes** publishes them all at once, with an overall comment and a vote: Approve, Approve with suggestions, Wait for author, or Reject.
+- **Add single comment** publishes right away.
+- On a completed or abandoned pull request, Azure DevOps refuses votes, so only comments are offered.
+- If publishing fails partway, the panel shows what was already published and which step failed.
+
+## Build results
+
+- Errors and warnings from the pull request build show on the lines they point to, from the latest build of each pipeline. They refresh when you come back to the tab.
+- Each file gets a badge, and the toolbar shows the build status with a link to its results.
+- They're shown on the latest update of the pull request, and only if the build ran on it. Otherwise the badge says "other update".
+- Issues that fall outside the diff are listed at the bottom of the file.
+
+## Keyboard shortcuts
+
+They work outside text fields. The gear menu lists them too.
+
+| Key | Action |
+|---|---|
+| <kbd>n</kbd> / <kbd>p</kbd> | Next / previous file |
+| <kbd>j</kbd> / <kbd>k</kbd> | Next / previous change |
+| <kbd>u</kbd> | Next unresolved thread |
+| <kbd>v</kbd> | Mark the file as viewed and go to the next one |
+| <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search the pull request (twice for the browser's search) |
+| <kbd>Esc</kbd> | Close |
+
+<kbd>?</kbd> is left to Azure DevOps, which uses it for its own shortcuts.
