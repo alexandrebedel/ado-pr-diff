@@ -100,6 +100,12 @@ export interface Thread {
   comments: Comment[];
   mentions: Record<string, string>;
   pendingId?: string;
+  /** Iterations of the comparison its position refers to. */
+  context?: { first: number; second: number };
+  /** Commit of the file version its position refers to, when it isn't the displayed one. */
+  origin?: string;
+  /** Its lines no longer exist in the displayed versions. */
+  outdated?: boolean;
 }
 
 export interface PendingComment {

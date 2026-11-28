@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { lineMap, trackThread, withOrigin } from '../src/content/model/tracking';
+import type { Iteration, Thread } from '../src/content/model/types';
+
+const iteration = (id: number, common = 'base'): Iteration => ({ id, sourceCommit: `S${id}`, commonCommit: common, date: '', description: '' });
+const iterations = [iteration(1), iteration(2), iteration(3, 'base2')];
+
+const thread = (patch: Partial<Thread>): Thread => ({
+  id: 1,
+  status: 'active',
+  path: '/a.ts',
+  side: 'right',
+  line: 2,
+  startOffset: 1,
+  endLine: 2,
+  endOffset: 5,
+  comments: [],
+  mentions: {},
+  ...patch,
+});
+
+describe('withOrigin', () => {
+  it('leaves threads written on the displayed versions alone', () => {
+    expect(withOrigin(thread({ context: { first: 3, second: 3 } }), iterations, { base: 0, target: 3 }).origin).toBeUndefined();
+    expect(withOrigin(thread({ side: 'left', context: { first: 2, second: 3 } }), iterations, { base: 2, target: 3 }).origin).toBeUndefined();
+  });
+
+  it('points a right-side thread to the source commit it was written on', () => {
+    expect(withOrigin(thread({ context: { first: 1, second: 1 } }), iterations, { base: 0, target: 3 }).origin).toBe('s1');
+  });
+
+  it('points a left-side thread to the common commit when an iteration was compared with itself', () => {
+    expect(withOrigin(thread({ side: 'left', context: { first: 1, second: 1 } }), iterations, { base: 0, target: 3 }).origin).toBe('base');
+    expect(withOrigin(thread({ side: 'left', context: { first: 1, second: 1 } }), iterations, { base: 0, target: 2 }).origin).toBeUndefined();
+  });
+
+  it('ignores file threads and threads without iterations', () => {
+    expect(withOrigin(thread({ side: 'file', context: { first: 1, second: 1 } }), iterations, { base: 0, target: 3 }).origin).toBeUndefined();
+    expect(withOrigin(thread({}), iterations, { base: 0, target: 3 }).origin).toBeUndefined();
+  });
+});
+
+describe('lineMap', () => {
+  it('maps unchanged lines and marks changed ones', () => {
+    expect([...(lineMap(['a', 'b', 'c'], ['x', 'a', 'c']) ?? [])]).toEqual([1, -1, 2]);
+  });
+
+  it('ignores indentation changes', () => {
+    expect([...(lineMap(['  a', 'b'], ['a', '    b']) ?? [])]).toEqual([0, 1]);
+  });
+});
+
+describe('trackThread', () => {
+  const origin = ['one', 'two', 'three', 'four'];
+
+  it('follows lines that moved on the same side', () => {
+    const maps = { left: null, right: lineMap(origin, ['zero', 'one', 'two', 'three', 'four']) };
+    const moved = trackThread(thread({ line: 2, endLine: 3 }), maps);
+    expect(moved).toMatchObject({ side: 'right', line: 3, endLine: 4 });
+    expect(moved.outdated).toBeUndefined();
+  });
+
+  it('moves to the old side when the line was deleted', () => {
+    const maps = { left: lineMap(origin, ['one', 'two', 'four']), right: lineMap(origin, ['one', 'four']) };
+    expect(trackThread(thread({ line: 2 }), maps)).toMatchObject({ side: 'left', line: 2, endLine: 2 });
+  });
+
+  it('marks a thread outdated when its lines exist in neither version', () => {
+    const maps = { left: lineMap(origin, ['one']), right: lineMap(origin, ['one', 'four']) };
+    expect(trackThread(thread({ line: 2 }), maps)).toMatchObject({ outdated: true, origin: undefined });
+  });
+
+  it('keeps a range only when it stays in one piece', () => {
+    const maps = { left: null, right: lineMap(origin, ['one', 'two', 'new', 'three', 'four']) };
+    expect(trackThread(thread({ line: 2, endLine: 3 }), maps).outdated).toBe(true);
+  });
+
+  it('accepts a selection that ends at the start of the line after the last one', () => {
+    const maps = { left: null, right: lineMap(origin, ['zero', ...origin]) };
+    expect(trackThread(thread({ line: 4, endLine: 5, endOffset: 1 }), maps)).toMatchObject({ side: 'right', line: 5, endLine: 6 });
+  });
+});

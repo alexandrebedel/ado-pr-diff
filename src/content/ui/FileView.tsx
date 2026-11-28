@@ -17,6 +17,7 @@ import { Icon } from './icons';
 import { cachedPrepared, prepare, type Invisible, type Prepared } from './prepare';
 import { MarkdownEditor } from './MarkdownEditor';
 import { ThreadView } from './ThreadView';
+import { useTrackedThreads } from './trackedThreads';
 import { getDraft } from '../drafts';
 import { markHidden } from './tokens';
 import { watchVisibility } from './visibility';
@@ -194,6 +195,7 @@ function FileViewImpl(p: FileViewProps) {
 
   const result = cached ?? status.result;
   const model = result && (result.kind === 'text' || result.kind === 'deferred') ? result.model : null;
+  const threads = useTrackedThreads(p.threads, model, p.client);
   const stat = model ? { added: model.added, deleted: model.deleted } : p.stat ?? null;
   const changed = (p.stat?.added ?? 0) + (p.stat?.deleted ?? 0);
   const estimate = Math.min(16000, (changed || 10) * 20 + 60);
@@ -351,7 +353,7 @@ function FileViewImpl(p: FileViewProps) {
               newTokens={result.newTokens}
               split={split}
               wrap={wrap}
-              threads={p.threads}
+              threads={threads}
               showThreads={threadsShown}
               language={language}
               onCreate={createThread}

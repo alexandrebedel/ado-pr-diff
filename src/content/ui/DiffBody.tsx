@@ -59,6 +59,10 @@ function placeThreads(lines: DiffLine[], threads: Thread[]): Placement {
   });
   const placement: Placement = { byIndex: new Map(), anchors: new Map(), covered: new Map(), orphans: [] };
   for (const thread of threads) {
+    if (thread.outdated) {
+      placement.orphans.push(thread);
+      continue;
+    }
     const map = thread.side === 'left' ? byOld : thread.side === 'right' ? byNew : null;
     const span = threadSpan(thread);
     const indexes: number[] = [];

@@ -1,0 +1,61 @@
+import { diffArrays } from 'diff';
+import type { Comparison, Iteration, Side, Thread } from './types';
+
+const TRACK_OPTIONS = { timeout: 300, comparator: (a: string, b: string) => a.trim() === b.trim() };
+
+function commitOf(iterations: Iteration[], first: number, second: number, side: Side): string | null {
+  const at = (id: number) => iterations.find((item) => item.id === id);
+  // Comparing an iteration with itself (or with 0) means comparing it with the common commit.
+  const commit = side === 'right' ? at(second)?.sourceCommit : first === second || first === 0 ? at(second)?.commonCommit : at(first)?.sourceCommit;
+  return commit ? commit.toLowerCase() : null;
+}
+
+/**
+ * Azure DevOps returns positions in the file version a thread was written on, and only tracks them for some
+ * comparisons. Marks the threads whose position refers to another version than the one displayed.
+ */
+export function withOrigin(thread: Thread, iterations: Iteration[], comparison: Comparison): Thread {
+  if (!thread.context || thread.side === 'file') return thread;
+  const from = commitOf(iterations, thread.context.first, thread.context.second, thread.side);
+  const shown = commitOf(iterations, comparison.base === 0 ? comparison.target : comparison.base, comparison.target, thread.side);
+  return from && shown && from !== shown ? { ...thread, origin: from } : thread;
+}
+
+/** For each line of `from`, its 0-based index in `to`, or -1 when it changed. Null when the diff gives up. */
+export function lineMap(from: string[], to: string[]): Int32Array | null {
+  const changes = diffArrays(from, to, TRACK_OPTIONS);
+  if (!changes) return null;
+  const map = new Int32Array(from.length).fill(-1);
+  let i = 0;
+  let j = 0;
+  for (const change of changes) {
+    const count = change.count ?? change.value.length;
+    if (change.added) j += count;
+    else if (change.removed) i += count;
+    else {
+      for (let k = 0; k < count; k++) map[i + k] = j + k;
+      i += count;
+      j += count;
+    }
+  }
+  return map;
+}
+
+/** Moves a thread to the same lines in the displayed versions, its own side first, or marks it outdated. */
+export function trackThread(thread: Thread, maps: Record<Side, Int32Array | null>): Thread {
+  const span = Math.max(0, thread.endLine - thread.line);
+  const order: Side[] = thread.side === 'left' ? ['left', 'right'] : ['right', 'left'];
+  for (const side of order) {
+    const map = maps[side];
+    const start = map?.[thread.line - 1] ?? -1;
+    if (!map || start < 0) continue;
+    let contiguous = true;
+    for (let k = 1; k <= span && contiguous; k++) {
+      const next = map[thread.line - 1 + k];
+      // A selection that ends at the start of the line after the last one.
+      contiguous = next === undefined ? k === span && thread.endOffset <= 1 : next === start + k;
+    }
+    if (contiguous) return { ...thread, side, line: start + 1, endLine: start + 1 + span, origin: undefined };
+  }
+  return { ...thread, origin: undefined, outdated: true };
+}

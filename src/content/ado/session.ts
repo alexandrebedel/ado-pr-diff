@@ -1,5 +1,6 @@
 import { diskCache } from '../cache';
 import { initialComparison } from '../model/links';
+import { withOrigin } from '../model/tracking';
 import { buildTree, orderedFiles } from '../model/tree';
 import type { Comparison, FileChange, Iteration, PrRoute, PullRequest, Thread } from '../model/types';
 import { AdoClient } from './api';
@@ -51,7 +52,11 @@ export class Session {
   }
 
   threads(comparison: Comparison): Promise<Thread[]> {
-    return this.cached(`threads:${comparison.base}:${comparison.target}`, THREADS_TTL_MS, () => this.client.threads(comparison));
+    return this.cached(`threads:${comparison.base}:${comparison.target}`, THREADS_TTL_MS, () =>
+      Promise.all([this.client.threads(comparison), this.iterations().catch(() => [])]).then(([threads, iterations]) =>
+        threads.map((thread) => withOrigin(thread, iterations, comparison)),
+      ),
+    );
   }
 
   viewed(pr: PullRequest): Promise<Set<string>> {

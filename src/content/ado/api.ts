@@ -1,4 +1,5 @@
 import { cleanMessage, dedupeIssues } from '../model/build';
+import { splitLines } from '../model/diff';
 import type {
   BlobContent,
   BuildIssue,
@@ -83,6 +84,23 @@ export interface RawThread {
     leftFileStart?: RawPosition;
     leftFileEnd?: RawPosition;
   } | null;
+  pullRequestThreadContext?: {
+    iterationContext?: RawIterations | null;
+    trackingCriteria?: RawIterations | null;
+  } | null;
+}
+
+interface RawIterations {
+  firstComparingIteration?: number;
+  secondComparingIteration?: number;
+}
+
+function iterationsOf(raw: RawThread): Thread['context'] {
+  const context = raw.pullRequestThreadContext;
+  const found = context?.trackingCriteria ?? context?.iterationContext;
+  const first = found?.firstComparingIteration;
+  const second = found?.secondComparingIteration;
+  return Number.isInteger(first) && Number.isInteger(second) ? { first: first ?? 0, second: second ?? 0 } : undefined;
 }
 
 export interface RawChange {
@@ -348,6 +366,7 @@ export function mapThread(raw: RawThread): Thread | null {
     endOffset: end?.offset ?? 1,
     comments,
     mentions,
+    context: iterationsOf(raw),
   };
 }
 
@@ -402,6 +421,7 @@ export class AdoClient {
   private readonly people = new Map<string, Promise<Person[]>>();
   private readonly identities = new Map<string, Promise<string | null>>();
   private readonly mergeSources = new Map<string, Promise<string | null>>();
+  private readonly versions = new Map<string, Promise<string[] | null>>();
   private running = 0;
   private background = false;
 
@@ -666,6 +686,23 @@ export class AdoClient {
     }
     const bytes = await readCapped(res, MAX_BLOB_BYTES);
     return toContent(bytes, declared || MAX_BLOB_BYTES + 1);
+  }
+
+  /** Lines of a file as of a commit, or null for a binary or too large file. */
+  fileAt(path: string, commit: string): Promise<string[] | null> {
+    const key = `${commit}:${path}`;
+    const cached = this.versions.get(key);
+    if (cached) return cached;
+    const query = `path=${encodeURIComponent(path)}&versionDescriptor.version=${encodeURIComponent(commit)}&versionDescriptor.versionType=commit`;
+    const request = call(`${this.git}/items?${query}&$format=octetStream&api-version=7.1`, {}, 'application/octet-stream')
+      .then((res) => readCapped(res, MAX_BLOB_BYTES))
+      .then((bytes) => {
+        const content = toContent(bytes, MAX_BLOB_BYTES + 1);
+        return content.kind === 'text' ? splitLines(content.text) : null;
+      });
+    this.versions.set(key, request);
+    request.catch(() => this.versions.delete(key));
+    return request;
   }
 
   async threads(comparison: Comparison): Promise<Thread[]> {
