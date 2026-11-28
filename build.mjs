@@ -1,5 +1,5 @@
 import { build, context } from 'esbuild';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const dev = process.argv.includes('--dev');
@@ -7,12 +7,14 @@ const watch = process.argv.includes('--watch');
 const firefox = process.argv.includes('--firefox');
 const out = process.argv.find((arg) => arg.startsWith('--outdir='))?.slice('--outdir='.length) ?? (firefox ? 'dist-firefox' : 'dist');
 const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+const ICON_SIZES = [16, 32, 48, 128];
 
 const manifest = {
   manifest_version: 3,
   name: dev ? 'ADO PR Diff (dev)' : 'ADO PR Diff',
   version: pkg.version,
   description: 'GitHub-style "Files changed" view for Azure DevOps pull requests.',
+  icons: Object.fromEntries(ICON_SIZES.map((size) => [size, `icons/icon-${size}.png`])),
   permissions: ['storage', 'scripting'],
   host_permissions: ['https://dev.azure.com/*'],
   content_scripts: [{ matches: ['https://dev.azure.com/*'], js: ['loader.js'], run_at: 'document_start' }],
@@ -24,8 +26,9 @@ const manifest = {
   }),
 };
 
-await mkdir(out, { recursive: true });
+await mkdir(`${out}/icons`, { recursive: true });
 await writeFile(`${out}/manifest.json`, JSON.stringify(manifest, null, 2));
+await Promise.all(ICON_SIZES.map((size) => copyFile(`icons/icon-${size}.png`, `${out}/icons/icon-${size}.png`)));
 
 const common = {
   bundle: true,

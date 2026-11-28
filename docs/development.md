@@ -14,6 +14,8 @@
 
 Run `npm run icons` after updating `@primer/octicons` or `material-icon-theme`, or after changing the icon lists in `scripts/generate-icons.mjs`.
 
+The extension's own icon lives in `icons/`: `icon.svg` is the source, and `icon-16.png` to `icon-128.png` are rendered from it at those exact sizes (with a transparent background). The build copies the PNGs into the extension.
+
 ## Reloading during development
 
 A development build can reload itself. After each build, run this in the console of a `dev.azure.com` page, then reload the page:

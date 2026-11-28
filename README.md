@@ -1,6 +1,10 @@
-# ADO PR Diff
+<p align="center">
+  <img src="icons/icon.svg" width="96" height="96" alt="">
+</p>
 
-A browser extension that replaces the **Files** tab of Azure DevOps pull requests with a GitHub-style "Files changed" view.
+<h1 align="center">ADO PR Diff</h1>
+
+<p align="center">A browser extension that replaces the <b>Files</b> tab of Azure DevOps pull requests with a GitHub-style "Files changed" view.</p>
 
 ![ADO PR Diff showing a pull request: file tree, syntax-highlighted diff, a build warning and a comment thread](docs/images/files-view.png)
 
