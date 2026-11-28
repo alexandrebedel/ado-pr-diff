@@ -1,0 +1,1086 @@
+import type { ComponentChildren } from 'preact';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { MAX_PREFETCH_FILES, pullRequestState, viewedKey } from '../ado/api';
+import { routeKey } from '../ado/route';
+import type { Session } from '../ado/session';
+import { diskCache, maintainDiskCache } from '../cache';
+import { buildTree } from '../model/tree';
+import type {
+  BuildIssue,
+  BuildReport,
+  CommentRange,
+  Comparison,
+  DiffStat,
+  FileChange,
+  Iteration,
+  LineSpan,
+  PendingComment,
+  PrRoute,
+  PullRequest,
+  Thread,
+  Vote,
+} from '../model/types';
+import { dedupeIssues, issuesByPath } from '../model/build';
+import { isGenerated } from '../model/generated';
+import type { DiffModel } from '../model/diff';
+import { initialComparison, lineLink, spanLabel } from '../model/links';
+import { mentionedIds } from '../model/mentions';
+import { findMatches, normalizeQuery } from '../model/search';
+import { loadPending, MAX_PENDING, removePending, storePending, watchPending } from '../review';
+import { BACKGROUND } from '../scheduler';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, watchSettings, type Settings } from '../settings';
+import { errorMessage, extensionOf } from '../util';
+import { PeopleContext, ScrollRoot } from './context';
+import { formatCount } from './Diffstat';
+import { FileTree } from './FileTree';
+import { FileView } from './FileView';
+import { FindBar } from './FindBar';
+import {
+  currentSection,
+  fileSections,
+  isEditable,
+  MARGIN,
+  nextUnresolved,
+  scrollToElement,
+  sectionOf,
+  SHORTCUTS,
+  startsOnScreen,
+  stepChange,
+  stepFile,
+} from './shortcuts';
+import { modelFor, statsFor } from './prepare';
+import { clampWidth, Resizer } from './Resizer';
+import { Toolbar, type ExtensionCount } from './Toolbar';
+
+const NO_THREADS: Thread[] = [];
+const NO_ISSUES: BuildIssue[] = [];
+const BUILD_REFRESH_MS = 60_000;
+const UPDATE_CHECK_MS = 60_000;
+const UPDATE_GAP_MS = 30_000;
+const TOAST_MS = 2500;
+const MAX_FILES = 3000;
+
+export interface LinkedLines extends LineSpan {
+  path: string;
+  scroll: number;
+}
+
+export interface BuildState {
+  state: 'failed' | 'running' | 'passed' | 'other';
+  label: string;
+  url: string;
+  title: string;
+}
+
+function summarizeBuilds(report: BuildReport | null, source: string): BuildState | null {
+  if (!report || report.builds.length === 0) return null;
+  const issues = dedupeIssues(report.issues);
+  const errors = issues.filter((issue) => issue.severity === 'error').length;
+  const warnings = issues.length - errors;
+  const failed = report.builds.find((item) => item.result === 'failed' || item.result === 'partiallySucceeded');
+  const running = report.builds.find((item) => item.status === 'inProgress' || item.status === 'notStarted');
+  const count = (value: number, word: string) => (value ? ` · ${value} ${word}${value > 1 ? 's' : ''}` : '');
+  const other = !!source && report.builds.every((item) => item.source !== source);
+  const suffix = other ? ' · other update' : '';
+  const title = other ? 'The latest build ran on another update of this pull request. Open its results' : 'Open the build results';
+  const summary = (state: BuildState['state'], label: string, url: string): BuildState => ({ state, label: `${label}${suffix}`, url, title });
+  if (failed) return summary('failed', `Build failed${count(errors, 'error')}`, failed.url);
+  if (running) return summary('running', 'Build running', running.url);
+  if (report.builds.every((item) => item.result === 'succeeded')) return summary('passed', `Build passed${count(warnings, 'warning')}`, report.builds[0].url);
+  return summary('other', `Build ${report.builds[0].result || report.builds[0].status}`, report.builds[0].url);
+}
+const FIRST_FILES = 12;
+const FILE_STEP = 12;
+const STATS_FLUSH_MS = 120;
+
+function pendingThread(item: PendingComment, index: number): Thread {
+  return {
+    id: -1 - index,
+    status: 'active',
+    path: item.path,
+    side: item.range.side,
+    line: item.range.start.line,
+    startOffset: item.range.start.offset,
+    endLine: item.range.end.line,
+    endOffset: item.range.end.offset,
+    comments: [
+      { id: 1, parentId: 0, author: 'You', authorId: '', avatarUrl: null, content: item.content, date: new Date(item.created).toISOString(), likes: [], likedBy: [] },
+    ],
+    mentions: item.mentions,
+    pendingId: item.id,
+  };
+}
+
+interface AppProps {
+  route: PrRoute;
+  session: Session;
+  theme: 'light' | 'dark';
+  onExit(): void;
+}
+
+export function App({ route, session, theme, onExit }: AppProps) {
+  const client = session.client;
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [pr, setPr] = useState<PullRequest | null>(null);
+  const [me, setMe] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    session.client
+      .currentUser()
+      .then((id) => {
+        if (alive) setMe(id ? id.toLowerCase() : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [session]);
+  const [iterations, setIterations] = useState<Iteration[]>([]);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
+  const comparisonRef = useRef(comparison);
+  comparisonRef.current = comparison;
+  const [files, setFiles] = useState<FileChange[] | null>(null);
+  const [stats, setStats] = useState<Map<string, DiffStat>>(() => new Map());
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const namesRef = useRef(names);
+  const [viewed, setViewed] = useState<ReadonlySet<string>>(() => new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingComment[]>([]);
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  const [findOpen, setFindOpen] = useState(false);
+  const [findText, setFindText] = useState('');
+  const [needle, setNeedle] = useState('');
+  const [searchModels, setSearchModels] = useState<Map<string, DiffModel | null>>(() => new Map());
+  const [matchIndex, setMatchIndex] = useState(0);
+  const [reveal, setReveal] = useState<{ path: string; index: number; tick: number } | null>(null);
+  const findInput = useRef<HTMLInputElement>(null);
+  const [buildReport, setBuildReport] = useState<BuildReport | null>(null);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [query, setQuery] = useState('');
+  const [pane, setPane] = useState<HTMLDivElement | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const cursor = useRef<HTMLElement | null>(null);
+  const [expandRequest, setExpandRequest] = useState<{ path: string; tick: number } | null>(null);
+  const [treeWidth, setTreeWidth] = useState(DEFAULT_SETTINGS.treeWidth);
+  const [mounting, setMounting] = useState<{ files: FileChange[] | null; count: number }>({ files: null, count: FIRST_FILES });
+  const pendingPath = useRef<string | null>(route.path);
+  const previousThreads = useRef(new Map<string, Thread[]>());
+  const mountCount = mounting.files === files ? mounting.count : FIRST_FILES;
+  const [linked, setLinked] = useState<LinkedLines | null>(() => (route.path && route.line ? { path: route.path, ...route.line, scroll: 1 } : null));
+  const [forcedPath, setForcedPath] = useState<string | null>(() => (route.path && route.line ? route.path : null));
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef(0);
+  const [fresh, setFresh] = useState<Iteration[] | null>(null);
+  const latestRef = useRef(0);
+  const dismissedRef = useRef(0);
+
+  const showToast = useCallback((message: string) => {
+    clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
+  }, []);
+
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+
+  const changeComparison = useCallback((next: Comparison) => {
+    setLinked(null);
+    setForcedPath(null);
+    setComparison(next);
+  }, []);
+
+  const changeQuery = useCallback((value: string) => {
+    setForcedPath(null);
+    setQuery(value);
+  }, []);
+
+  useEffect(() => {
+    void loadSettings().then((loaded) => {
+      setSettings(loaded);
+      setTreeWidth(clampWidth(loaded.treeWidth));
+    });
+  }, []);
+
+  useEffect(() => watchSettings(setSettings), []);
+
+  const updateSettings = useCallback((patch: Partial<Settings>) => {
+    setSettings((previous) => ({ ...previous, ...patch }));
+    return saveSettings(patch);
+  }, []);
+
+  const changeSettings = useCallback(
+    (patch: Partial<Settings>) => {
+      if (patch.cache !== undefined) diskCache.setSetting(patch.cache);
+      if (patch.hiddenExtensions !== undefined || patch.hideViewed !== undefined) setForcedPath(null);
+      const saved = updateSettings(patch);
+      if (patch.cache === false) void saved.then(() => diskCache.clear());
+    },
+    [updateSettings],
+  );
+
+  const prKey = routeKey(route);
+
+  useEffect(() => {
+    diskCache.setSetting(settings.cache);
+    if (!settings.cache || !pr) return;
+    void session.openCache().then((opened) => maintainDiskCache(prKey, pr.active, opened, pullRequestState));
+  }, [settings.cache, pr, prKey, session]);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([session.pullRequest(), session.iterations()])
+      .then(([pullRequest, list]) => {
+        if (!alive) return;
+        setPr(pullRequest);
+        setIterations(list);
+        setComparison(initialComparison(list, route.comparison));
+      })
+      .catch((e) => {
+        if (alive) setError(errorMessage(e));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [session]);
+
+  useEffect(() => {
+    if (!pr || !comparison) return;
+    let alive = true;
+    setFiles(null);
+    setStats(new Map());
+    setThreads([]);
+    setError(null);
+    Promise.all([session.changes(comparison), session.viewed(pr).catch(() => new Set<string>())])
+      .then(([list, seen]) => {
+        if (!alive) return;
+        setFiles(list.length > MAX_FILES ? list.slice(0, MAX_FILES) : list);
+        setViewed(seen);
+        if (list.length > MAX_FILES)
+          setNotice(`Showing the first ${formatCount(MAX_FILES)} of ${formatCount(list.length)} files. Open the ADO view for the others.`);
+      })
+      .catch((e) => {
+        if (alive) setError(errorMessage(e));
+      });
+    session
+      .threads(comparison)
+      .then((list) => {
+        if (alive) setThreads(list);
+      })
+      .catch((e) => {
+        if (alive) setNotice(`Could not load comments: ${errorMessage(e)}`);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [session, pr, comparison]);
+
+  const remember = useCallback((found: Record<string, string>) => {
+    const fresh = Object.entries(found)
+      .map(([id, name]) => [id.toLowerCase(), name] as const)
+      .filter(([id, name]) => !!name && namesRef.current[id] !== name);
+    if (fresh.length === 0) return;
+    namesRef.current = { ...namesRef.current, ...Object.fromEntries(fresh) };
+    setNames(namesRef.current);
+  }, []);
+
+  useEffect(() => {
+    const authors: Record<string, string> = {};
+    for (const thread of threads) for (const comment of thread.comments) if (comment.authorId) authors[comment.authorId] = comment.author;
+    remember(authors);
+    const unknown = mentionedIds(threads.flatMap((thread) => thread.comments.map((comment) => comment.content))).filter((id) => !namesRef.current[id]);
+    if (unknown.length === 0) return;
+    let alive = true;
+    client.resolvePeople(unknown).then(
+      (found) => {
+        if (alive) remember(found);
+      },
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [threads, client, remember]);
+
+  const people = useMemo(() => ({ names, remember }), [names, remember]);
+
+  useEffect(() => {
+    if (!files) return;
+    let alive = true;
+    let timer = 0;
+    const pending = new Map<string, DiffStat>();
+    const flush = () => {
+      timer = 0;
+      if (!alive || pending.size === 0) return;
+      const batch = [...pending];
+      pending.clear();
+      setStats((previous) => new Map([...previous, ...batch]));
+    };
+    client.prefetch(files);
+    files.forEach((file, rank) => {
+      const before = file.originalObjectId ? client.peek(file.originalObjectId) : null;
+      const after = file.objectId ? client.peek(file.objectId) : null;
+      if (before === undefined || after === undefined) return;
+      Promise.all([before, after])
+        .then(([old, next]) => statsFor(old, next, { priority: () => BACKGROUND, rank, cancelled: () => !alive }))
+        .then((stat) => {
+          if (!alive || !stat) return;
+          pending.set(file.path, stat);
+          if (!timer) timer = window.setTimeout(flush, STATS_FLUSH_MS);
+        })
+        .catch(() => undefined);
+    });
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      client.pause();
+    };
+  }, [files, client]);
+
+  useEffect(() => {
+    if (!files || mountCount >= files.length) return;
+    const timer = setTimeout(() => {
+      setMounting((previous) => ({ files, count: (previous.files === files ? previous.count : FIRST_FILES) + FILE_STEP }));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [files, mountCount]);
+
+  const ensureMounted = useCallback(
+    (path: string) => {
+      const index = files?.findIndex((file) => file.path === path) ?? -1;
+      if (index < 0) return;
+      setMounting((previous) => ({ files, count: Math.max(previous.files === files ? previous.count : FIRST_FILES, index + 1) }));
+    },
+    [files],
+  );
+
+  const isViewed = useCallback((file: FileChange) => viewed.has(viewedKey(file)), [viewed]);
+
+  const matchingFiles = useMemo(() => {
+    if (!files) return [];
+    const needle = query.trim().toLowerCase();
+    const hidden = new Set(settings.hiddenExtensions);
+    return files.filter((file) => (!needle || file.path.toLowerCase().includes(needle)) && !hidden.has(extensionOf(file.path)));
+  }, [files, query, settings.hiddenExtensions]);
+
+  const visibleFiles = useMemo(() => {
+    const shown = settings.hideViewed ? matchingFiles.filter((file) => !isViewed(file)) : matchingFiles;
+    if (!files || !forcedPath || shown.some((file) => file.path === forcedPath)) return shown;
+    const kept = new Set(shown);
+    return files.filter((file) => file.path === forcedPath || kept.has(file));
+  }, [files, matchingFiles, settings.hideViewed, isViewed, forcedPath]);
+  const hiddenViewed = settings.hideViewed ? matchingFiles.filter((file) => isViewed(file) && file.path !== forcedPath).length : 0;
+
+  const visiblePaths = useMemo(() => new Set(visibleFiles.map((file) => file.path)), [visibleFiles]);
+  const tree = useMemo(() => buildTree(visibleFiles), [visibleFiles]);
+  const extensions = useMemo(() => {
+    const counts = new Map<string, ExtensionCount>();
+    for (const file of files ?? []) {
+      const extension = extensionOf(file.path);
+      const entry = counts.get(extension) ?? { extension, count: 0, viewed: 0 };
+      entry.count++;
+      if (isViewed(file)) entry.viewed++;
+      counts.set(extension, entry);
+    }
+    return [...counts.values()].sort((a, b) => a.extension.localeCompare(b.extension));
+  }, [files, isViewed]);
+
+  const filtered = !!files && visibleFiles.length < files.length;
+  const clearFilters = () => {
+    setQuery('');
+    updateSettings({ hiddenExtensions: [], hideViewed: false });
+  };
+
+  const pendingThreads = useMemo(
+    () =>
+      pending.flatMap((item, index) =>
+        comparison && item.comparison.base === comparison.base && item.comparison.target === comparison.target ? [pendingThread(item, index)] : [],
+      ),
+    [pending, comparison],
+  );
+
+  const threadsByPath = useMemo(() => {
+    const map = new Map<string, Thread[]>();
+    for (const thread of [...threads, ...pendingThreads]) {
+      const list = map.get(thread.path);
+      if (list) list.push(thread);
+      else map.set(thread.path, [thread]);
+    }
+    for (const [path, list] of map) {
+      const previous = previousThreads.current.get(path);
+      if (previous && previous.length === list.length && previous.every((thread, i) => thread === list[i])) map.set(path, previous);
+    }
+    previousThreads.current = map;
+    return map;
+  }, [threads, pendingThreads]);
+
+  const commented = useMemo(() => new Set(threadsByPath.keys()), [threadsByPath]);
+
+  const totals = useMemo(() => {
+    let added = 0;
+    let deleted = 0;
+    for (const stat of stats.values()) {
+      added += stat.added;
+      deleted += stat.deleted;
+    }
+    return { added, deleted, partial: (files?.length ?? 0) > MAX_PREFETCH_FILES };
+  }, [stats, files]);
+
+  const viewedCount = files ? files.filter(isViewed).length : 0;
+
+  const scrollToFile = useCallback(
+    (path: string) => {
+      if (!pane) return;
+      const target = [...pane.querySelectorAll<HTMLElement>('section.file')].find((section) => section.dataset.path === path);
+      if (!target) return;
+      pane.scrollTo({ top: target.offsetTop - 8 });
+      cursor.current = target;
+    },
+    [pane],
+  );
+
+  const selectFile = useCallback(
+    (path: string) => {
+      ensureMounted(path);
+      setFocused(path);
+      setExpandRequest((previous) => ({ path, tick: (previous?.tick ?? 0) + 1 }));
+      requestAnimationFrame(() => scrollToFile(path));
+    },
+    [scrollToFile, ensureMounted],
+  );
+
+  useEffect(() => {
+    if (!files || !pane || !pendingPath.current) return;
+    const path = pendingPath.current;
+    pendingPath.current = null;
+    ensureMounted(path);
+    requestAnimationFrame(() => scrollToFile(path));
+  }, [files, pane, scrollToFile, ensureMounted]);
+
+  const copyLink = useCallback(
+    (file: FileChange, span: LineSpan) => {
+      if (!comparison) return;
+      setLinked({ path: file.path, ...span, scroll: 0 });
+      navigator.clipboard.writeText(lineLink(route, comparison, file.path, span)).then(
+        () => showToast(`Link to ${spanLabel(span)} copied.`),
+        (e) => setNotice(`Could not copy the link: ${errorMessage(e)}`),
+      );
+    },
+    [comparison, route, showToast],
+  );
+
+  const linkShown = useCallback(() => setLinked((previous) => (previous?.scroll ? { ...previous, scroll: 0 } : previous)), []);
+
+  const toggleViewed = useCallback(
+    (file: FileChange, value: boolean) => {
+      if (!pr) return;
+      const key = viewedKey(file);
+      const apply = (on: boolean) =>
+        setViewed((previous) => {
+          const next = new Set(previous);
+          if (on) next.add(key);
+          else next.delete(key);
+          return next;
+        });
+      apply(value);
+      setForcedPath((path) => (path === file.path ? null : path));
+      session.forget('viewed');
+      client.setViewed(pr, [key], value).catch((e) => {
+        apply(!value);
+        setNotice(`Could not update the viewed state: ${errorMessage(e)}`);
+      });
+    },
+    [client, pr, session],
+  );
+
+  const addThread = useCallback(
+    (thread: Thread) => {
+      session.forget('threads');
+      setThreads((previous) => [...previous, thread]);
+    },
+    [session],
+  );
+  const updateThread = useCallback(
+    (id: number, update: (thread: Thread) => Thread) => {
+      session.forget('threads');
+      setThreads((previous) => previous.map((item) => (item.id === id ? update(item) : item)).filter((item) => item.comments.length > 0));
+    },
+    [session],
+  );
+
+  const reloadThreads = useCallback(() => {
+    const at = comparisonRef.current;
+    if (!at) return;
+    session.forget('threads');
+    session.threads(at).then(
+      (list) => {
+        const now = comparisonRef.current;
+        if (now && now.base === at.base && now.target === at.target) setThreads(list);
+      },
+      () => undefined,
+    );
+  }, [session]);
+
+  useEffect(() => {
+    let alive = true;
+    let version = 0;
+    const load = () => {
+      const current = ++version;
+      void loadPending(prKey).then((list) => {
+        if (alive && current === version) setPending(list);
+      });
+    };
+    setPending([]);
+    load();
+    const stop = watchPending(prKey, load);
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [prKey]);
+
+  const addPending = useCallback(
+    (file: FileChange, at: Comparison, range: CommentRange, content: string, mentions: Record<string, string>) => {
+      if (pendingRef.current.length >= MAX_PENDING) throw new Error(`A review holds at most ${MAX_PENDING} pending comments. Submit or discard some first.`);
+      const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const item: PendingComment = { id, path: file.path, range, content, mentions, changeTrackingId: file.changeTrackingId, comparison: at, created: Date.now() };
+      setPending((list) => [...list, item]);
+      storePending(prKey, item).catch((e) => setNotice(`Could not keep the pending comment in this browser: ${errorMessage(e)}`));
+    },
+    [prKey],
+  );
+
+  const discardPending = useCallback(
+    (id: string) => {
+      setPending((list) => list.filter((item) => item.id !== id));
+      removePending(prKey, [id]).catch(() => undefined);
+    },
+    [prKey],
+  );
+
+  const discardReview = useCallback(() => {
+    const ids = pendingRef.current.map((item) => item.id);
+    setPending([]);
+    removePending(prKey, ids).catch(() => undefined);
+  }, [prKey]);
+
+  const postReviewComments = useCallback(
+    async (progress: (done: number, total: number) => void) => {
+      const queue = [...pendingRef.current];
+      let done = 0;
+      let elsewhere = false;
+      for (const item of queue) {
+        const thread = await client.createThread({
+          path: item.path,
+          range: item.range,
+          content: item.content,
+          changeTrackingId: item.changeTrackingId,
+          comparison: item.comparison,
+        });
+        remember(item.mentions);
+        setPending((list) => list.filter((entry) => entry.id !== item.id));
+        await removePending(prKey, [item.id]).catch(() => undefined);
+        const shown = comparisonRef.current;
+        if (!shown || shown.base !== item.comparison.base || shown.target !== item.comparison.target) elsewhere = true;
+        else if (thread) addThread(thread);
+        progress(++done, queue.length);
+      }
+      if (elsewhere) reloadThreads();
+    },
+    [client, addThread, remember, prKey, reloadThreads],
+  );
+
+  const postSummary = useCallback(
+    async (content: string) => {
+      await client.createGeneralThread(content);
+      session.forget('threads');
+    },
+    [client, session],
+  );
+
+  const castVote = useCallback((value: Vote) => client.vote(value), [client]);
+
+  useEffect(() => {
+    if (!pr) return;
+    let alive = true;
+    let last = 0;
+    const load = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < BUILD_REFRESH_MS) return;
+      last = Date.now();
+      client.buildReport(pr.repoId).then(
+        (report) => {
+          if (alive) setBuildReport(report);
+        },
+        () => undefined,
+      );
+    };
+    load();
+    document.addEventListener('visibilitychange', load);
+    window.addEventListener('focus', load);
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', load);
+      window.removeEventListener('focus', load);
+    };
+  }, [pr, client]);
+
+  const latestIteration = iterations[iterations.length - 1]?.id;
+  latestRef.current = latestIteration ?? 0;
+
+  useEffect(() => {
+    if (!pr?.active) return;
+    let alive = true;
+    let last = Date.now();
+    const check = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < UPDATE_GAP_MS) return;
+      last = Date.now();
+      client.iterations().then(
+        (list) => {
+          const newest = list[list.length - 1]?.id ?? 0;
+          if (alive && latestRef.current > 0 && newest > latestRef.current && newest > dismissedRef.current) setFresh(list);
+        },
+        () => undefined,
+      );
+    };
+    const timer = window.setInterval(check, UPDATE_CHECK_MS);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, [pr, client]);
+
+  const freshCount = fresh ? fresh.filter((item) => item.id > (latestIteration ?? 0)).length : 0;
+
+  const showFresh = (all: boolean) => {
+    if (!fresh) return;
+    const target = fresh[fresh.length - 1].id;
+    const base = all ? 0 : latestIteration ?? 0;
+    setIterations(fresh);
+    setFresh(null);
+    changeComparison({ base, target });
+  };
+
+  const dismissFresh = () => {
+    if (fresh) dismissedRef.current = fresh[fresh.length - 1].id;
+    setFresh(null);
+  };
+
+  const latestSource = (iterations[iterations.length - 1]?.sourceCommit ?? '').toLowerCase();
+
+  const issuesByFile = useMemo(() => {
+    if (!buildReport || !files || !latestSource || comparison?.target !== latestIteration) return new Map<string, BuildIssue[]>();
+    const current = new Set(buildReport.builds.filter((item) => item.source === latestSource).map((item) => item.id));
+    return issuesByPath(
+      dedupeIssues(buildReport.issues.filter((issue) => current.has(issue.build))),
+      files.map((file) => file.path),
+    );
+  }, [buildReport, files, comparison, latestIteration, latestSource]);
+
+  const build = useMemo(() => summarizeBuilds(buildReport, latestSource), [buildReport, latestSource]);
+
+  const position = () => (pane && startsOnScreen(pane, cursor.current) ? cursor.current : null);
+
+  const moveTo = (element: HTMLElement, margin: number) => {
+    if (!pane) return;
+    scrollToElement(pane, element, margin);
+    cursor.current = element;
+    const path = sectionOf(element)?.dataset.path;
+    if (path) setFocused(path);
+  };
+
+  const shortcut = (event: KeyboardEvent, target: EventTarget | null) => {
+    if (!pane || !event.isTrusted || event.ctrlKey || event.metaKey || event.altKey || isEditable(target)) return;
+    const key = event.key;
+    if (key === 'Escape' && showShortcuts) setShowShortcuts(false);
+    else if (key === 'n' || key === 'p') {
+      const section = stepFile(pane, key === 'n' ? 1 : -1, position());
+      if (section) moveTo(section, 0);
+    } else if (key === 'j' || key === 'k') {
+      const from = position();
+      const row = stepChange(pane, key === 'j' ? 1 : -1, from);
+      const section = row ? null : key === 'j' ? stepFile(pane, 1, from) : null;
+      if (row) moveTo(row, MARGIN);
+      else if (section) moveTo(section, 0);
+    } else if (key === 'u') nextUnresolvedConversation();
+    else if (key === 'v') {
+      const section = sectionOf(position()) ?? currentSection(pane);
+      const file = files?.find((item) => item.path === section?.dataset.path);
+      if (!section || !file) return;
+      const next = stepFile(pane, 1, section);
+      toggleViewed(file, !isViewed(file));
+      cursor.current = next ?? section;
+      setFocused((next ?? section).dataset.path ?? null);
+      if (next) requestAnimationFrame(() => scrollToElement(pane, next, 0));
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const nextUnresolvedConversation = () => {
+    if (!pane) return;
+    const from = position();
+    const thread = nextUnresolved(pane, undefined, from);
+    if (thread) {
+      moveTo(thread, MARGIN);
+      return;
+    }
+    const currentPath = (sectionOf(from) ?? currentSection(pane))?.dataset.path;
+    const start = visibleFiles.findIndex((file) => file.path === currentPath);
+    const target = visibleFiles
+      .slice(start + 1)
+      .find((file) => (threadsByPath.get(file.path) ?? []).some((item) => !item.pendingId && (item.status === 'active' || item.status === 'pending' || item.status === 'unknown')));
+    if (!target) return;
+    ensureMounted(target.path);
+    void (async () => {
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const section = fileSections(pane).find((item) => item.dataset.path === target.path);
+        const found = section ? nextUnresolved(pane, section) : null;
+        if (found) {
+          moveTo(found, MARGIN);
+          return;
+        }
+        if (section && attempt === 0) moveTo(section, 0);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    })();
+  };
+
+  useEffect(() => {
+    if (!pane) return;
+    const pick = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const section = sectionOf(target);
+      cursor.current = section ? target?.closest<HTMLElement>('tr') ?? section : null;
+    };
+    pane.addEventListener('mousedown', pick);
+    return () => pane.removeEventListener('mousedown', pick);
+  }, [pane]);
+
+  const shortcutHandler = useRef(shortcut);
+  shortcutHandler.current = shortcut;
+
+  useEffect(() => {
+    if (!pane) return;
+    const root = pane.getRootNode();
+    const host = root instanceof ShadowRoot ? root.host : null;
+    const inside = (event: Event) => shortcutHandler.current(event as KeyboardEvent, event.composedPath()[0] ?? null);
+    const outside = (event: KeyboardEvent) => {
+      const path = event.composedPath();
+      if (host && path.includes(host)) return;
+      shortcutHandler.current(event, path[0] ?? event.target);
+    };
+    root.addEventListener('keydown', inside);
+    document.addEventListener('keydown', outside, true);
+    return () => {
+      root.removeEventListener('keydown', inside);
+      document.removeEventListener('keydown', outside, true);
+    };
+  }, [pane]);
+
+  const openFind = useCallback(() => {
+    setFindOpen(true);
+    requestAnimationFrame(() => {
+      findInput.current?.focus();
+      findInput.current?.select();
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'f') return;
+      const input = findInput.current;
+      if (input && (input.getRootNode() as ShadowRoot | Document).activeElement === input) return;
+      event.preventDefault();
+      openFind();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [openFind]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setNeedle(findOpen ? normalizeQuery(findText) : ''), 200);
+    return () => clearTimeout(timer);
+  }, [findText, findOpen]);
+
+  const searching = needle !== '';
+
+  useEffect(() => {
+    if (!searching || !files) return;
+    let alive = true;
+    let timer = 0;
+    const found = new Map<string, DiffModel | null>();
+    const flush = () => {
+      timer = 0;
+      if (!alive || found.size === 0) return;
+      const batch = [...found];
+      found.clear();
+      setSearchModels((previous) => new Map([...previous, ...batch]));
+    };
+    const keep = (path: string, model: DiffModel | null) => {
+      if (!alive) return;
+      found.set(path, model);
+      if (!timer) timer = window.setTimeout(flush, 150);
+    };
+    visibleFiles.forEach((file, rank) => {
+      Promise.all([file.originalObjectId ? client.blob(file.originalObjectId) : null, file.objectId ? client.blob(file.objectId) : null])
+        .then(([before, after]) => modelFor(file, before, after, settings.hideWhitespace, { priority: () => BACKGROUND, rank, cancelled: () => !alive }))
+        .then(
+          (model) => keep(file.path, model),
+          () => keep(file.path, null),
+        );
+    });
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [searching, files, visibleFiles, client, settings.hideWhitespace]);
+
+  useEffect(() => {
+    if (!findOpen) setSearchModels(new Map());
+  }, [findOpen]);
+
+  const matches = useMemo(
+    () =>
+      findMatches(
+        visibleFiles.flatMap((file) => {
+          const model = searchModels.get(file.path);
+          return model ? [{ path: file.path, lines: model.lines }] : [];
+        }),
+        needle,
+      ),
+    [visibleFiles, searchModels, needle],
+  );
+  const activeMatch = reveal && matches.length ? Math.min(matchIndex, matches.length - 1) : -1;
+  const current = activeMatch >= 0 ? matches[activeMatch] : null;
+
+  const goToMatch = (delta: number) => {
+    if (!matches.length) return;
+    const next = activeMatch < 0 ? (delta > 0 ? 0 : matches.length - 1) : (activeMatch + delta + matches.length) % matches.length;
+    const match = matches[next];
+    setMatchIndex(next);
+    ensureMounted(match.path);
+    setReveal((previous) => ({ path: match.path, index: match.index, tick: (previous?.tick ?? 0) + 1 }));
+  };
+
+  const closeFind = () => {
+    setFindOpen(false);
+    setReveal(null);
+    setMatchIndex(0);
+  };
+
+  const comparisonKey = comparison ? `${comparison.base}:${comparison.target}` : '';
+
+  let content: ComponentChildren;
+  if (error) {
+    content = (
+      <div class="blank">
+        <p class="error-text">{error}</p>
+      </div>
+    );
+  } else if (!files || !pr || !comparison) {
+    content = (
+      <div class="blank">
+        <span class="spinner" aria-hidden="true" />
+        Loading changes…
+      </div>
+    );
+  } else {
+    content = (
+      <div class="layout">
+        {settings.treeOpen && (
+          <>
+            <FileTree
+              root={tree}
+              query={query}
+              onQuery={changeQuery}
+              pane={pane}
+              isViewed={isViewed}
+              commented={commented}
+              light={theme === 'light'}
+              iconStyle={settings.iconStyle}
+              width={treeWidth}
+              mounted={mountCount}
+              onSelect={selectFile}
+            />
+            <Resizer
+              width={treeWidth}
+              onResize={setTreeWidth}
+              onCommit={(width) => {
+                setTreeWidth(width);
+                updateSettings({ treeWidth: width });
+              }}
+            />
+          </>
+        )}
+        <div class="files" ref={setPane}>
+          {findOpen && (
+            <FindBar
+              value={findText}
+              count={matches.length}
+              position={activeMatch + 1}
+              searching={searching && searchModels.size < visibleFiles.length}
+              inputRef={findInput}
+              onValue={(value) => {
+                setFindText(value);
+                setReveal(null);
+                setMatchIndex(0);
+              }}
+              onNext={() => goToMatch(1)}
+              onPrevious={() => goToMatch(-1)}
+              onClose={closeFind}
+            />
+          )}
+          <ScrollRoot.Provider value={pane}>
+            <PeopleContext.Provider value={people}>
+              {filtered && (
+                <div class="filter-note" role="status">
+                  <span>
+                    Showing {visibleFiles.length} of {files.length} files
+                    {hiddenViewed > 0 && ` · ${hiddenViewed} viewed ${hiddenViewed > 1 ? 'files' : 'file'} hidden`}
+                  </span>
+                  <button class="link" onClick={clearFilters}>
+                    Clear filters
+                  </button>
+                </div>
+              )}
+              {pane &&
+                files.slice(0, mountCount).map((file, rank) => (
+                  <FileView
+                    key={`${comparisonKey}|${file.path}`}
+                    file={file}
+                    rank={rank}
+                    hidden={!visiblePaths.has(file.path)}
+                    stat={stats.get(file.path)}
+                    threads={threadsByPath.get(file.path) ?? NO_THREADS}
+                    viewed={isViewed(file)}
+                    split={settings.split}
+                    wrap={settings.wrap}
+                    hideWhitespace={settings.hideWhitespace}
+                    showComments={settings.showComments}
+                    client={client}
+                    pr={pr}
+                    route={route}
+                    comparison={comparison}
+                    focused={focused === file.path}
+                    expandTick={expandRequest?.path === file.path ? expandRequest.tick : 0}
+                    onViewed={toggleViewed}
+                    onThreadAdded={addThread}
+                    onThreadUpdated={updateThread}
+                    reviewing={pending.length > 0}
+                    onReview={addPending}
+                    onDiscardPending={discardPending}
+                    query={needle}
+                    reveal={reveal?.path === file.path ? reveal : null}
+                    currentIndex={current?.path === file.path ? current.index : null}
+                    issues={issuesByFile.get(file.path) ?? NO_ISSUES}
+                    generated={settings.collapseGenerated && isGenerated(file.path)}
+                    me={me}
+                    linked={linked?.path === file.path ? linked : null}
+                    onLink={copyLink}
+                    onLinkShown={linkShown}
+                  />
+                ))}
+              {visibleFiles.length === 0 && (
+                <div class="blank">
+                  {hiddenViewed > 0 ? (
+                    <>
+                      <span>
+                        {hiddenViewed > 1
+                          ? `The ${hiddenViewed} files matching your filters are all viewed, and viewed files are hidden.`
+                          : 'The file matching your filters is viewed, and viewed files are hidden.'}
+                      </span>
+                      <button class="link" onClick={() => updateSettings({ hideViewed: false })}>
+                        Show viewed files
+                      </button>
+                    </>
+                  ) : (
+                    'No changed files match the current filters.'
+                  )}
+                </div>
+              )}
+            </PeopleContext.Provider>
+          </ScrollRoot.Provider>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div class="root" data-theme={theme}>
+      <Toolbar
+        iterations={iterations}
+        comparison={comparison}
+        onComparison={changeComparison}
+        settings={settings}
+        onSettings={changeSettings}
+        prKey={prKey}
+        extensions={extensions}
+        viewedCount={viewedCount}
+        fileCount={files?.length ?? 0}
+        added={totals.added}
+        partial={totals.partial}
+        pendingCount={pending.length}
+        onFind={openFind}
+        onShortcuts={() => setShowShortcuts(true)}
+        build={build}
+        closed={pr?.closed ?? null}
+        onPostReviewComments={postReviewComments}
+        onPostSummary={postSummary}
+        onVote={castVote}
+        onDiscardReview={discardReview}
+        deleted={totals.deleted}
+        onExit={onExit}
+      />
+      {showShortcuts && (
+        <div class="shortcuts" role="dialog" aria-label="Keyboard shortcuts">
+          <p class="menu-title">Keyboard shortcuts</p>
+          {SHORTCUTS.map(([keys, label]) => (
+            <div class="shortcut-row" key={keys}>
+              <kbd>{keys}</kbd>
+              <span>{label}</span>
+            </div>
+          ))}
+          <button class="btn" onClick={() => setShowShortcuts(false)}>
+            Close
+          </button>
+        </div>
+      )}
+      {notice && (
+        <div class="flash" role="status">
+          <span>{notice}</span>
+          <button class="link" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {freshCount > 0 && (
+        <div class="update-banner" role="status">
+          <span>
+            {freshCount > 1 ? `${freshCount} new updates were pushed` : `Update ${fresh?.[fresh.length - 1]?.id} was pushed`} since this page was loaded.
+          </span>
+          <button class="btn primary" onClick={() => showFresh(false)}>
+            View new changes
+          </button>
+          <button class="btn" onClick={() => showFresh(true)}>
+            View all changes
+          </button>
+          <button class="link" onClick={dismissFresh}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {content}
+      {toast && (
+        <div class="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,262 @@
+import { useMemo, useState } from 'preact/hooks';
+import { getDraft } from '../drafts';
+import { decodeMentions } from '../model/mentions';
+import type { Anchor } from '../model/selection';
+import type { Comment, Person, Thread, ThreadStatus } from '../model/types';
+import { errorMessage, timeAgo } from '../util';
+import { useMentionNames } from './context';
+import { Icon } from './icons';
+import { Markdown } from './Markdown';
+import { MarkdownEditor } from './MarkdownEditor';
+
+const RESOLVED: ThreadStatus[] = ['fixed', 'wontFix', 'closed', 'byDesign'];
+const LABELS: Record<ThreadStatus, string> = {
+  active: 'Active',
+  pending: 'Pending',
+  fixed: 'Resolved',
+  wontFix: "Won't fix",
+  closed: 'Closed',
+  byDesign: 'By design',
+  unknown: 'Active',
+};
+
+function Avatar({ comment }: { comment: Comment }) {
+  const [failed, setFailed] = useState(false);
+  if (comment.avatarUrl && !failed) {
+    return <img class="av" src={comment.avatarUrl} alt="" width={24} height={24} loading="lazy" onError={() => setFailed(true)} />;
+  }
+  const initials = comment.author
+    .split(/\s+/)
+    .map((part) => part[0] ?? '')
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+  return <span class="av">{initials}</span>;
+}
+
+interface ThreadViewProps {
+  thread: Thread;
+  anchor: Anchor | null;
+  language: string | null;
+  draftScope: string;
+  onUpload(file: File): Promise<string>;
+  onSearchPeople(query: string): Promise<Person[]>;
+  onDiscard?(): void;
+  onReply(content: string): Promise<void>;
+  onStatus(status: ThreadStatus): Promise<void>;
+  me: string | null;
+  onEdit(commentId: number, content: string): Promise<void>;
+  onDelete(commentId: number): Promise<void>;
+  onLike(commentId: number, liked: boolean): Promise<void>;
+}
+
+function CommentItem({ comment, ...p }: ThreadViewProps & { comment: Comment }) {
+  const draftKey = `${p.draftScope}|edit:${p.thread.id}:${comment.id}`;
+  const [editing, setEditing] = useState(() => !!getDraft(draftKey));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const own = !!p.me && comment.authorId === p.me;
+  const liked = !!p.me && comment.likes.includes(p.me);
+  const names = useMentionNames(p.thread.mentions);
+  const initial = useMemo(() => decodeMentions(comment.content, names), [comment.content, names]);
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <article class="cmt">
+      <Avatar comment={comment} />
+      <div class="cmt-main">
+        <p class="who">
+          <b>{comment.author}</b>
+          <span title={comment.date}>{timeAgo(comment.date)}</span>
+          <span class="cmt-actions">
+            <button
+              class={`ghost like${liked ? ' on' : ''}`}
+              disabled={busy || !p.me || liked}
+              aria-pressed={liked}
+              title={comment.likedBy.length ? `Liked by ${comment.likedBy.join(', ')}` : 'Like'}
+              onClick={(event) => {
+                if (event.isTrusted && !liked) void run(() => p.onLike(comment.id, true));
+              }}
+            >
+              <Icon name="thumbsup" />
+              {comment.likes.length > 0 && <span>{comment.likes.length}</span>}
+            </button>
+            {own && !editing && (
+              <>
+                <button class="ghost" title="Edit comment" aria-label="Edit comment" disabled={busy} onClick={() => setEditing(true)}>
+                  <Icon name="pencil" />
+                </button>
+                <button
+                  class="ghost"
+                  title="Delete comment"
+                  aria-label="Delete comment"
+                  disabled={busy}
+                  onClick={(event) => {
+                    if (event.isTrusted && window.confirm('Delete this comment?')) void run(() => p.onDelete(comment.id));
+                  }}
+                >
+                  <Icon name="trash" />
+                </button>
+              </>
+            )}
+          </span>
+        </p>
+        {editing ? (
+          <MarkdownEditor
+            placeholder="Edit comment"
+            submitLabel="Update comment"
+            autoFocus
+            draftKey={draftKey}
+            initialText={initial.text}
+            initialPeople={initial.people}
+            mentions={names}
+            anchor={p.anchor}
+            language={p.language}
+            onUpload={p.onUpload}
+            onSearchPeople={p.onSearchPeople}
+            onSubmit={async (content) => {
+              await p.onEdit(comment.id, content);
+              setEditing(false);
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        ) : (
+          <Markdown source={comment.content} mentions={names} language={p.language} anchor={p.anchor} />
+        )}
+        {error && <p class="error">{error}</p>}
+      </div>
+    </article>
+  );
+}
+
+export function ThreadView(props: ThreadViewProps) {
+  const { thread, anchor, language, onDiscard } = props;
+  const names = useMentionNames(thread.mentions);
+  if (thread.pendingId) {
+    return (
+      <div class="thread pending">
+        {thread.comments.map((comment) => (
+          <article class="cmt" key={comment.id}>
+            <div class="cmt-main">
+              <p class="who">
+                <b>{comment.author}</b>
+                <span class="pending-badge">Pending</span>
+              </p>
+              <Markdown source={comment.content} mentions={names} language={language} anchor={anchor} />
+            </div>
+          </article>
+        ))}
+        <div class="foot">
+          <span class="muted">Sent with your review.</span>
+          <button
+            class="btn"
+            onClick={(event) => {
+              if (event.isTrusted) onDiscard?.();
+            }}
+          >
+            Delete
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return <PostedThread {...props} />;
+}
+
+function PostedThread(props: ThreadViewProps) {
+  const { thread, anchor, language, draftScope, onUpload, onSearchPeople, onReply, onStatus } = props;
+  const resolved = RESOLVED.includes(thread.status);
+  const [open, setOpen] = useState(!resolved);
+  const [replying, setReplying] = useState(() => !!getDraft(`${draftScope}|reply:${thread.id}`));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const names = useMentionNames(thread.mentions);
+  const count = thread.comments.length;
+
+  if (!open) {
+    return (
+      <div class="thread folded" data-status={thread.status}>
+        <button class="fold-bar" onClick={() => setOpen(true)}>
+          <Icon name="comment" />
+          <span>
+            {LABELS[thread.status]} conversation · {count} {count > 1 ? 'comments' : 'comment'}
+          </span>
+          <span class="link">Show</span>
+        </button>
+      </div>
+    );
+  }
+
+  const toggleStatus = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onStatus(resolved ? 'active' : 'fixed');
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div class="thread" data-status={thread.status}>
+      {resolved && (
+        <div class="thread-bar">
+          <span class="state">{LABELS[thread.status]}</span>
+          <button class="link" onClick={() => setOpen(false)}>
+            Hide
+          </button>
+        </div>
+      )}
+      {thread.comments.map((comment) => (
+        <CommentItem key={comment.id} {...props} comment={comment} />
+      ))}
+      <div class={`foot${replying ? ' replying' : ''}`}>
+        {replying ? (
+          <MarkdownEditor
+            placeholder="Reply…"
+            submitLabel="Reply"
+            autoFocus
+            draftKey={`${draftScope}|reply:${thread.id}`}
+            anchor={anchor}
+            language={language}
+            onUpload={onUpload}
+            onSearchPeople={onSearchPeople}
+            mentions={names}
+            onSubmit={async (content) => {
+              await onReply(content);
+              setReplying(false);
+            }}
+            onCancel={() => setReplying(false)}
+          />
+        ) : (
+          <button class="reply-btn" onClick={() => setReplying(true)}>
+            Reply…
+          </button>
+        )}
+        <button
+          class="btn"
+          disabled={busy}
+          onClick={(event) => {
+            if (event.isTrusted) void toggleStatus();
+          }}
+        >
+          {resolved ? 'Reactivate conversation' : 'Resolve conversation'}
+        </button>
+      </div>
+      {error && <p class="error pad">{error}</p>}
+    </div>
+  );
+}

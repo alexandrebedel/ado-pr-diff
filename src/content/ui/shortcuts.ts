@@ -1,0 +1,79 @@
+export const SHORTCUTS: Array<[string, string]> = [
+  ['n / p', 'Next / previous file'],
+  ['j / k', 'Next / previous change'],
+  ['u', 'Next unresolved conversation'],
+  ['v', 'Toggle viewed on the current file and go to the next one'],
+  ['Ctrl+F', 'Find in this pull request'],
+  ['Escape', 'Close this panel or the search'],
+];
+
+export const MARGIN = 96;
+const UNRESOLVED = '.thread[data-status="active"], .thread[data-status="pending"], .thread[data-status="unknown"]';
+const CHANGED = 'td.code.add, td.code.del';
+
+const TEXT_INPUTS = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number', 'date', 'datetime-local', 'month', 'time', 'week']);
+
+export function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+  return target instanceof HTMLInputElement && TEXT_INPUTS.has(target.type);
+}
+
+function offsetIn(pane: HTMLElement, element: Element): number {
+  return element.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+}
+
+function follows(from: Node, node: Node): boolean {
+  return (from.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+}
+
+export function startsOnScreen(pane: HTMLElement, element: HTMLElement | null): element is HTMLElement {
+  if (!element || !element.isConnected || !pane.contains(element)) return false;
+  const box = element.getBoundingClientRect();
+  const view = pane.getBoundingClientRect();
+  return box.height > 0 && box.top >= view.top - 4 && box.top < view.bottom;
+}
+
+export function sectionOf(element: Element | null): HTMLElement | null {
+  return element?.closest<HTMLElement>('section.file') ?? null;
+}
+
+export function scrollToElement(pane: HTMLElement, element: Element, margin: number) {
+  pane.scrollTo({ top: pane.scrollTop + offsetIn(pane, element) - margin });
+}
+
+export function fileSections(pane: HTMLElement): HTMLElement[] {
+  return [...pane.querySelectorAll<HTMLElement>('section.file:not([hidden])')];
+}
+
+export function currentSection(pane: HTMLElement): HTMLElement | null {
+  return fileSections(pane).find((section) => offsetIn(pane, section) + section.offsetHeight > MARGIN / 2) ?? null;
+}
+
+export function stepFile(pane: HTMLElement, delta: 1 | -1, from: HTMLElement | null): HTMLElement | null {
+  const sections = fileSections(pane);
+  const current = sectionOf(from) ?? currentSection(pane);
+  const index = current ? sections.indexOf(current) : -1;
+  if (index < 0) return sections[0] ?? null;
+  if (delta < 0 && offsetIn(pane, sections[index]) < -4) return sections[index];
+  return sections[index + delta] ?? null;
+}
+
+export function stepChange(pane: HTMLElement, delta: 1 | -1, from: HTMLElement | null): HTMLElement | null {
+  const rows = new Set<HTMLElement>();
+  for (const cell of pane.querySelectorAll<HTMLElement>(CHANGED)) if (cell.parentElement) rows.add(cell.parentElement);
+  const starts = [...rows].filter((row) => !row.previousElementSibling?.querySelector(CHANGED));
+  if (from) return delta > 0 ? starts.find((row) => follows(from, row)) ?? null : starts.reverse().find((row) => follows(row, from)) ?? null;
+  if (delta > 0) return starts.find((row) => offsetIn(pane, row) > MARGIN + 4) ?? null;
+  return starts.reverse().find((row) => offsetIn(pane, row) < MARGIN - 4) ?? null;
+}
+
+export function nextUnresolved(pane: HTMLElement, within?: HTMLElement, from?: HTMLElement | null): HTMLElement | null {
+  const threads = [...(within ?? pane).querySelectorAll<HTMLElement>(UNRESOLVED)];
+  if (within) return threads[0] ?? null;
+  if (from) {
+    const inside = from.matches('section.file');
+    return threads.find((thread) => follows(from, thread) && !thread.contains(from) && (inside || !from.contains(thread))) ?? null;
+  }
+  return threads.find((thread) => offsetIn(pane, thread) > MARGIN + 4) ?? null;
+}

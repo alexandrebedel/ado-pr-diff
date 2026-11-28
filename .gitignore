@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-firefox/
+release/
+*.log
+.impeccable/mocks/
+.impeccable/shots/
+.impeccable/review/
+.impeccable/questions/
+.impeccable/config.local.json
+.impeccable/hook.cache.json

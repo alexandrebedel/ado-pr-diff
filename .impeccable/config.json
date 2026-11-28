@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/content/ui/styles.css"
+        ],
+        "createdAt": "2026-11-26T19:50:01.941Z",
+        "reason": "Faithful copy of GitHub's Files changed view: GitHub's file tree marks the current file with this left accent bar"
+      }
+    ]
+  }
+}
