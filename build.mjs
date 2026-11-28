@@ -12,7 +12,7 @@ const manifest = {
   manifest_version: 3,
   name: dev ? 'ADO PR Diff (dev)' : 'ADO PR Diff',
   version: pkg.version,
-  description: 'Vue « Files changed » façon GitHub pour les pull requests Azure DevOps.',
+  description: 'GitHub-style "Files changed" view for Azure DevOps pull requests.',
   permissions: ['storage', 'scripting'],
   host_permissions: ['https://dev.azure.com/*'],
   content_scripts: [{ matches: ['https://dev.azure.com/*'], js: ['loader.js'], run_at: 'document_start' }],

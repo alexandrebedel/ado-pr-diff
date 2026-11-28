@@ -2,7 +2,7 @@
   "name": "ado-pr-diff",
   "version": "0.1.0",
   "private": true,
-  "description": "Extension Chrome : vue « Files changed » façon GitHub pour les pull requests Azure DevOps.",
+  "description": "Browser extension: GitHub-style \"Files changed\" view for Azure DevOps pull requests.",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
