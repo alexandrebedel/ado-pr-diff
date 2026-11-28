@@ -15,11 +15,13 @@ const manifest = {
   version: pkg.version,
   description: 'GitHub-style "Files changed" view for Azure DevOps pull requests.',
   icons: Object.fromEntries(ICON_SIZES.map((size) => [size, `icons/icon-${size}.png`])),
+  homepage_url: 'https://github.com/alexandrebedel/ado-pr-diff',
   permissions: ['storage', 'scripting'],
   host_permissions: ['https://dev.azure.com/*'],
   content_scripts: [{ matches: ['https://dev.azure.com/*'], js: ['loader.js'], run_at: 'document_start' }],
   background: firefox ? { scripts: ['background.js'] } : { service_worker: 'background.js' },
   ...(firefox && {
+    author: 'alexandrebedel',
     browser_specific_settings: {
       gecko: { id: 'ado-pr-diff@local', strict_min_version: '127.0', data_collection_permissions: { required: ['none'] } },
     },
