@@ -906,6 +906,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
               iconStyle={settings.iconStyle}
               width={treeWidth}
               mounted={mountCount}
+              focused={focused}
               onSelect={selectFile}
             />
             <Resizer
@@ -949,6 +950,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
                   </button>
                 </div>
               )}
+              <div key="edge-start" class="files-edge" data-edge="start" aria-hidden="true" />
               {pane &&
                 files.slice(0, mountCount).map((file, rank) => (
                   <FileView
@@ -986,6 +988,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
                     onLinkShown={linkShown}
                   />
                 ))}
+              <div key="edge-end" class="files-edge" data-edge="end" aria-hidden="true" />
               {visibleFiles.length === 0 && (
                 <div class="blank">
                   {hiddenViewed > 0 ? (

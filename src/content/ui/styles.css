@@ -711,6 +711,11 @@
   margin-top: 12px;
 }
 
+.files-edge {
+  height: 1px;
+  margin-bottom: -1px;
+}
+
 .filter-note {
   display: flex;
   align-items: center;

@@ -1,10 +1,11 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { basename, flattenTree, type TreeDir, type TreeRow } from '../model/tree';
+import { basename, flattenTree, orderedFiles, type TreeDir, type TreeRow } from '../model/tree';
 import type { FileChange } from '../model/types';
 import type { IconStyle } from '../settings';
 import { fileIconName, folderIconName, iconSvg } from './fileIcons';
 import { Icon } from './icons';
+import { isEditable } from './shortcuts';
 
 const STATUS_LABEL: Record<FileChange['kind'], string> = {
   add: 'Added',
@@ -17,6 +18,7 @@ const ROW_HEIGHT = 32;
 const CHUNK_ROWS = 40;
 const CHUNK_MARGIN = '480px 0px';
 const SPY_BAND = '-16px 0px -75% 0px';
+const SCROLL_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' ']);
 
 interface FileTreeProps {
   root: TreeDir;
@@ -29,6 +31,7 @@ interface FileTreeProps {
   iconStyle: IconStyle;
   width: number;
   mounted: number;
+  focused: string | null;
   onSelect(path: string): void;
 }
 
@@ -75,26 +78,83 @@ export function FileTree(p: FileTreeProps) {
   const latestRows = useRef(rows);
   latestRows.current = rows;
   const spy = useRef<{ observer: IntersectionObserver; observed: WeakSet<Element> } | null>(null);
+  // A file picked on purpose (tree click, keyboard) stays current until the user scrolls by hand,
+  // even near the end of the list where it can't reach the spy band.
+  const pinned = useRef<string | null>(null);
+  const lastPath = useMemo(() => orderedFiles(p.root).at(-1)?.path ?? null, [p.root]);
+  const last = useRef({ path: lastPath, mounted: false });
+  last.current.path = lastPath;
+
+  const pin = (path: string) => {
+    pinned.current = path;
+    setCurrent(path);
+  };
+
+  useEffect(() => {
+    if (p.focused) pin(p.focused);
+  }, [p.focused]);
 
   useEffect(() => {
     const pane = p.pane;
     if (!pane) return;
+    pinned.current = null;
     const inside = new Set<Element>();
+    const edges = { start: false, end: false };
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      // Once the end of the list is on screen, the last files can't scroll up to the spy band: the last one is current.
+      const end = edges.end && !edges.start && last.current.mounted ? last.current.path : null;
+      const fixed = pinned.current ?? end;
+      if (fixed) return setCurrent(fixed);
+      let first: Element | null = null;
+      for (const element of inside) if (!first || element.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) first = element;
+      if (first instanceof HTMLElement) setCurrent(first.dataset.path ?? null);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) inside.add(entry.target);
           else inside.delete(entry.target);
         }
-        let first: Element | null = null;
-        for (const element of inside) if (!first || element.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) first = element;
-        if (first instanceof HTMLElement) setCurrent(first.dataset.path ?? null);
+        schedule();
       },
       { root: pane, rootMargin: SPY_BAND },
     );
+    const edgeObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) edges[(entry.target as HTMLElement).dataset.edge === 'start' ? 'start' : 'end'] = entry.isIntersecting;
+        schedule();
+      },
+      { root: pane },
+    );
+    pane.querySelectorAll('.files-edge').forEach((edge) => edgeObserver.observe(edge));
+    const release = () => {
+      pinned.current = null;
+      schedule();
+    };
+    const releaseOnKey = (event: KeyboardEvent) => {
+      if (SCROLL_KEYS.has(event.key) && !isEditable(event.target)) release();
+    };
+    const releaseOnScrollbar = (event: PointerEvent) => {
+      if (event.target === pane) release();
+    };
+    pane.addEventListener('wheel', release, { passive: true });
+    pane.addEventListener('touchmove', release, { passive: true });
+    pane.addEventListener('keydown', releaseOnKey);
+    pane.addEventListener('pointerdown', releaseOnScrollbar);
     spy.current = { observer, observed: new WeakSet() };
     return () => {
       observer.disconnect();
+      edgeObserver.disconnect();
+      cancelAnimationFrame(frame);
+      pane.removeEventListener('wheel', release);
+      pane.removeEventListener('touchmove', release);
+      pane.removeEventListener('keydown', releaseOnKey);
+      pane.removeEventListener('pointerdown', releaseOnScrollbar);
       spy.current = null;
     };
   }, [p.pane, p.root]);
@@ -102,7 +162,9 @@ export function FileTree(p: FileTreeProps) {
   useEffect(() => {
     const current = spy.current;
     if (!current || !p.pane) return;
-    p.pane.querySelectorAll('section.file').forEach((section) => {
+    last.current.mounted = false;
+    p.pane.querySelectorAll<HTMLElement>('section.file').forEach((section) => {
+      if (section.dataset.path === last.current.path) last.current.mounted = true;
       if (current.observed.has(section)) return;
       current.observed.add(section);
       current.observer.observe(section);
@@ -170,7 +232,7 @@ export function FileTree(p: FileTreeProps) {
         title={`${file.path.slice(1)} · ${STATUS_LABEL[file.kind]}`}
         aria-current={selected ? 'true' : undefined}
         onClick={() => {
-          setCurrent(file.path);
+          pin(file.path);
           p.onSelect(file.path);
         }}
       >
