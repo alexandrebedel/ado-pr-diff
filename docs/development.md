@@ -17,15 +17,23 @@ Run `npm run icons` after updating `@primer/octicons` or `material-icon-theme`, 
 
 The extension's own icon lives in `icons/`: `icon.svg` is the source, and `icon-16.png` to `icon-128.png` are rendered from it at those exact sizes (with a transparent background). The build copies the PNGs into the extension.
 
+## Continuous integration
+
+Every push to `master` and every pull request runs the typecheck, the tests and `npm run package` on GitHub Actions ([`ci.yml`](../.github/workflows/ci.yml)).
+
 ## Releasing
 
-1. Bump `version` in `package.json` and commit.
-2. Run `npm run package`. The zips are reproducible: the same code always gives the same hashes.
-3. Create the release with the files from `release`:
+1. Bump `version` in `package.json`, commit and push.
+2. Tag the commit and push the tag:
 
    ```bash
-   gh release create v<version> release/*.zip release/SHA256SUMS --title "v<version>"
+   git tag v<version>
+   git push origin v<version>
    ```
+
+   The [`release.yml`](../.github/workflows/release.yml) workflow checks that the tag matches `package.json`, runs the typecheck and the tests, builds the zips and publishes the release with them and `SHA256SUMS`.
+
+The zips are reproducible: the same code always gives the same hashes, so anyone can rebuild them with `npm run package` and compare. To publish by hand instead, run `npm run package`, then `gh release create v<version> release/*.zip release/SHA256SUMS`.
 
 ## Reloading during development
 
