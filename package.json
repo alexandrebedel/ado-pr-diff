@@ -22,9 +22,9 @@
   "devDependencies": {
     "@primer/octicons": "^19.43.0",
     "@types/chrome": "^0.0.326",
-    "esbuild": "^0.25.5",
+    "esbuild": "^0.28.2",
     "material-icon-theme": "^5.40.0",
     "typescript": "~5.8.3",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   }
 }
