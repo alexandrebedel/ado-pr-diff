@@ -35,6 +35,8 @@ Every push to `master` and every pull request runs the typecheck, the tests and 
 
 The zips are reproducible: the same code always gives the same hashes, so anyone can rebuild them with `npm run package` and compare. To publish by hand instead, run `npm run package`, then `gh release create v<version> release/*.zip release/SHA256SUMS`.
 
+For the Chrome Web Store, upload the release's Chrome zip in the developer dashboard. The listing texts, screenshots and promo tile are in [`store/`](../store/README.md).
+
 ## Reloading during development
 
 A development build can reload itself. After each build, run this in the console of a `dev.azure.com` page, then reload the page:

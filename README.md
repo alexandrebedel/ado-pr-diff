@@ -42,7 +42,7 @@ Firefox, building from source and sharing with a team are covered in the [instal
 
 Everything runs in your browser with your Azure DevOps session: no token, no server, no external resources. Network calls only go to `dev.azure.com`, the page's own origin.
 
-The extension asks for `storage` (display preferences), plus `scripting` and access to `dev.azure.com` to inject the view only when a pull request is open.
+The extension asks for `storage` (display preferences), plus `scripting` and access to `dev.azure.com` to inject the view only when a pull request is open. Details in the [privacy policy](docs/privacy.md).
 
 ## Documentation
 
@@ -52,6 +52,7 @@ The extension asks for `storage` (display preferences), plus `scripting` and acc
 | [Install](docs/install.md) | Chrome, Firefox, sharing with a team |
 | [File cache](docs/cache.md) | The optional on-disk cache, what it stores and when it's cleaned |
 | [Known limits](docs/limits.md) | What depends on Azure DevOps internals, guardrails for very large PRs |
+| [Privacy policy](docs/privacy.md) | What the extension reads, sends and stores |
 | [Development](docs/development.md) | Scripts, dev reload, architecture |
 
 ## Credits

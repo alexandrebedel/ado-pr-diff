@@ -1,0 +1,83 @@
+# Chrome Web Store listing
+
+Everything the Chrome Web Store dashboard asks for, ready to paste. The images in this folder are taken on the demo pull request (sample data).
+
+## Package
+
+Upload `ado-pr-diff-<version>-chrome.zip` from the [latest release](https://github.com/alexandrebedel/ado-pr-diff/releases/latest), or the one `npm run package` writes in `release/`.
+
+## Store listing
+
+**Description** (the summary comes from the manifest: *GitHub-style "Files changed" view for Azure DevOps pull requests.*)
+
+```text
+ADO PR Diff replaces the Files tab of Azure DevOps pull requests with a GitHub-style "Files changed" view. Open a pull request on dev.azure.com, go to the Files tab, and review.
+
+• The whole PR on one page: every file stacked and syntax-highlighted, with changed words marked inside the line. Unified or split view.
+• A file tree that keeps up: filter by name or extension, hide viewed files. The "Viewed" checkbox stays in sync with Azure DevOps.
+• Compare any updates: one update, a range, or all changes. A banner tells you when the author pushes something new.
+• Comment like on GitHub: inline threads, a Markdown editor with preview, code suggestions, @ mentions, and drafts that survive a reload.
+• Batch your review: "Start a review", then submit every comment with your vote in one go.
+• Build results on the lines: errors and warnings from the PR build show up where they happen.
+• Search the whole PR: Ctrl+F also finds matches in collapsed context and in files not rendered yet.
+• Keyboard friendly: n / p for the next or previous file, j / k for the next or previous change, v to mark a file as viewed.
+• Built for big PRs: diffing and highlighting run in web workers, so 100+ files don't freeze the tab.
+• Light and dark, following your Azure DevOps theme.
+
+The "ADO view" button brings the native view back at any time.
+
+Privacy: everything runs in your browser with your Azure DevOps session. No token, no server, no analytics. Network calls only go to dev.azure.com.
+
+Open source: https://github.com/alexandrebedel/ado-pr-diff
+
+Not affiliated with Microsoft or GitHub.
+```
+
+| Field | Value |
+|---|---|
+| Category | Developer Tools |
+| Language | English |
+| Store icon (128 × 128) | [`../icons/icon-128.png`](../icons/icon-128.png) |
+| Screenshots (1280 × 800), in this order | [`screenshots/`](screenshots) `1-files-changed`, `2-suggestion`, `3-review`, `4-updates`, `5-split-dark` |
+| Small promo tile (440 × 280) | [`small-promo-tile.png`](small-promo-tile.png) |
+| Marquee promo tile (1400 × 560) | Optional, none |
+| Homepage URL | `https://github.com/alexandrebedel/ado-pr-diff` |
+| Support URL | `https://github.com/alexandrebedel/ado-pr-diff/issues` |
+| Mature content | No |
+
+## Privacy
+
+**Single purpose**
+
+```text
+Shows Azure DevOps pull request changes in a GitHub-style "Files changed" view, in place of the native Files tab, and lets the user review them there.
+```
+
+**Permission justifications**
+
+| Permission | Justification |
+|---|---|
+| `storage` | `Saves the user's display preferences (layout, filters, file tree), comment drafts and the comments of a review in progress, on the device.` |
+| `scripting` | `When the user opens a pull request on dev.azure.com, the background script injects the view into that tab. On other dev.azure.com pages, only the small loader declared in the manifest runs, to detect pull requests.` |
+| Host permission | `The extension runs on dev.azure.com pages to detect pull requests, and reads and writes pull request data (files, comments, votes) through the Azure DevOps REST API with the user's existing session. No other host is contacted.` |
+
+**Remote code**: No, I am not using remote code. (The web workers run code from the package itself.)
+
+**Data usage**: the store asks to declare data the extension handles even when it never leaves the device. Tick:
+
+- **Website content**: the pull request's code and comments, displayed and, with the optional file cache, stored on the device.
+- **Personal communications**: comments the user writes, kept as drafts on the device and sent to the user's own Azure DevOps organization.
+
+Then tick the three certifications: data isn't sold to third parties, isn't used for purposes unrelated to the item's single purpose, and isn't used to determine creditworthiness or for lending.
+
+**Privacy policy URL**: `https://github.com/alexandrebedel/ado-pr-diff/blob/master/docs/privacy.md`
+
+## Test instructions
+
+```text
+No account or setup in the extension itself. It needs an Azure DevOps account: open any pull request on dev.azure.com and go to the Files tab. The "ADO view" button in the toolbar brings back the native view.
+```
+
+## Distribution
+
+Public, all regions, free.
