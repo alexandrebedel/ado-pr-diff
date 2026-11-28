@@ -3,6 +3,7 @@
 ## Things that depend on Azure DevOps
 
 - The "viewed" state goes through an internal, undocumented contribution (`ms.vss-code-web.pr-detail-visit-data-provider`). Microsoft can change it without notice.
+- Azure DevOps gives comment positions in the file version they were written on, and doesn't track them for **All changes**. The extension finds the line again by comparing that version with the displayed one. A line that was edited since counts as gone, so its comment is listed below the file.
 - Line numbers of build errors come from the pull request's merge commit. If the target branch changed the same file since the branch was created, they can be off compared to the diff.
 - Azure DevOps only has one reaction, "Like", so that's the only one available.
 - In threads, only images attached to the pull request are displayed. External images stay as links, because the extension never loads external resources.
