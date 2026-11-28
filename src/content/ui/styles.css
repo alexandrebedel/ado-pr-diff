@@ -1511,7 +1511,10 @@ tr.thread-row > td {
 .cmt-actions .ghost {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  width: auto;
+  min-width: 28px;
   padding: 2px 6px;
   color: var(--muted);
   font-size: 12px;
