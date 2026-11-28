@@ -2,10 +2,7 @@
 
 A browser extension that replaces the **Files** tab of Azure DevOps pull requests with a GitHub-style "Files changed" view.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
-  <img alt="ADO PR Diff showing a pull request: file tree, syntax-highlighted diff, a build warning and a comment thread" src="docs/images/screenshot-light.png">
-</picture>
+![ADO PR Diff showing a pull request: file tree, syntax-highlighted diff, a build warning and a comment thread](docs/images/screenshot.png)
 
 <sub>Demo pull request with sample data.</sub>
 
