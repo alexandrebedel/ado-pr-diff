@@ -27,14 +27,11 @@ See [all features](docs/features.md).
 
 ## Install
 
-```bash
-npm install
-npm run build
-```
+1. Download `ado-pr-diff-<version>-chrome.zip` from the [latest release](https://github.com/alexandrebedel/ado-pr-diff/releases/latest) and unzip it somewhere you'll keep it.
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the unzipped folder.
+3. Open a pull request and go to the **Files** tab.
 
-Then in Chrome: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the `dist` folder. Open a pull request and go to the **Files** tab.
-
-Firefox and sharing with a team are covered in the [install guide](docs/install.md).
+Firefox, building from source and sharing with a team are covered in the [install guide](docs/install.md).
 
 ## Privacy
 

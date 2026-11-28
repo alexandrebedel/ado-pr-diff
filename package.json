@@ -8,6 +8,7 @@
     "build": "node build.mjs",
     "build:dev": "node build.mjs --dev",
     "build:firefox": "node build.mjs --firefox",
+    "package": "node scripts/package.mjs",
     "watch": "node build.mjs --dev --watch",
     "icons": "node scripts/generate-icons.mjs",
     "typecheck": "tsc --noEmit",

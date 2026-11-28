@@ -7,6 +7,7 @@
 | `npm run build` | Production build for Chrome, in `dist` |
 | `npm run build:dev` | Unminified build with source maps and extension reload (see below) |
 | `npm run build:firefox` | Production build for Firefox, in `dist-firefox` |
+| `npm run package` | Chrome and Firefox zips plus `SHA256SUMS`, in `release` |
 | `npm run watch` | Development build, rebuilt on every change |
 | `npm test` | Unit tests (Vitest) |
 | `npm run typecheck` | TypeScript type check |
@@ -15,6 +16,16 @@
 Run `npm run icons` after updating `@primer/octicons` or `material-icon-theme`, or after changing the icon lists in `scripts/generate-icons.mjs`.
 
 The extension's own icon lives in `icons/`: `icon.svg` is the source, and `icon-16.png` to `icon-128.png` are rendered from it at those exact sizes (with a transparent background). The build copies the PNGs into the extension.
+
+## Releasing
+
+1. Bump `version` in `package.json` and commit.
+2. Run `npm run package`. The zips are reproducible: the same code always gives the same hashes.
+3. Create the release with the files from `release`:
+
+   ```bash
+   gh release create v<version> release/*.zip release/SHA256SUMS --title "v<version>"
+   ```
 
 ## Reloading during development
 
