@@ -23,7 +23,7 @@ const manifest = {
   ...(firefox && {
     author: 'alexandrebedel',
     browser_specific_settings: {
-      gecko: { id: 'ado-pr-diff@local', strict_min_version: '127.0', data_collection_permissions: { required: ['none'] } },
+      gecko: { id: 'ado-pr-diff@alexandrebedel', strict_min_version: '127.0', data_collection_permissions: { required: ['none'] } },
     },
   }),
 };

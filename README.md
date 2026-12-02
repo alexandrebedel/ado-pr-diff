@@ -55,6 +55,10 @@ The extension asks for `storage` (display preferences), plus `scripting` and acc
 | [Privacy policy](docs/privacy.md) | What the extension reads, sends and stores |
 | [Development](docs/development.md) | Scripts, dev reload, architecture |
 
+## License
+
+[MIT](LICENSE).
+
 ## Credits
 
 Built with [Preact](https://preactjs.com) (MIT), [jsdiff](https://github.com/kpdecker/jsdiff) (BSD-3-Clause) and [highlight.js](https://highlightjs.org) (BSD-3-Clause). Icons from GitHub's [Octicons](https://github.com/primer/octicons) (MIT) and Philipp Kief's [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT).
