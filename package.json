@@ -16,7 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "diff": "^8.0.2",
+    "diff": "^9.0.0",
     "highlight.js": "^11.11.1",
     "preact": "^10.26.9"
   },
