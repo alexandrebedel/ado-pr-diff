@@ -23,7 +23,7 @@ const manifest = {
   ...(firefox && {
     author: 'alexandrebedel',
     browser_specific_settings: {
-      gecko: { id: 'ado-pr-diff@alexandrebedel', strict_min_version: '127.0', data_collection_permissions: { required: ['none'] } },
+      gecko: { id: 'ado-pr-diff@alexandrebedel', strict_min_version: '140.0', data_collection_permissions: { required: ['none'] } },
     },
   }),
 };
@@ -34,7 +34,7 @@ await Promise.all(ICON_SIZES.map((size) => copyFile(`icons/icon-${size}.png`, `$
 
 const common = {
   bundle: true,
-  target: firefox ? 'firefox127' : 'chrome120',
+  target: firefox ? 'firefox140' : 'chrome120',
   minify: !dev,
   sourcemap: dev ? 'inline' : false,
   define: { __DEV__: String(dev) },

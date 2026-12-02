@@ -12,7 +12,7 @@ Each [release](https://github.com/alexandrebedel/ado-pr-diff/releases) has a zip
 
 To update, unzip the new version over the old folder, then click the reload button on the extension's card in `chrome://extensions`.
 
-## Firefox (127 or later)
+## Firefox (140 or later)
 
 1. Download `ado-pr-diff-<version>-firefox.zip` from the [latest release](https://github.com/alexandrebedel/ado-pr-diff/releases/latest).
 2. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick the zip.
