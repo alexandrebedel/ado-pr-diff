@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Browser extension: GitHub-style \"Files changed\" view for Azure DevOps pull requests.",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",

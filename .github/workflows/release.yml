@@ -31,7 +31,7 @@ jobs:
             echo "## Install"
             echo
             echo "- **Chrome**: download \`ado-pr-diff-${version}-chrome.zip\` and unzip it somewhere you'll keep it. Open \`chrome://extensions\`, turn on **Developer mode**, click **Load unpacked** and pick the unzipped folder."
-            echo "- **Firefox 127 or later**: download \`ado-pr-diff-${version}-firefox.zip\`, open \`about:debugging#/runtime/this-firefox\`, click **Load Temporary Add-on…** and pick the zip."
+            echo "- **Firefox 140 or later**: download \`ado-pr-diff-${version}-firefox.zip\`, open \`about:debugging#/runtime/this-firefox\`, click **Load Temporary Add-on…** and pick the zip."
             echo
             echo "More in the [install guide](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/install.md)."
             echo
