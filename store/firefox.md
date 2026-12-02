@@ -9,7 +9,7 @@ Everything the [Developer Hub](https://addons.mozilla.org/developers/) asks for 
 | Distribution | **On this site** (listed) |
 | File | `ado-pr-diff-<version>-firefox.zip` from the [latest release](https://github.com/alexandrebedel/ado-pr-diff/releases/latest), or the one `npm run package` writes in `release/` |
 | Compatible applications | Firefox for desktop only (untick Android) |
-| Source code | **Yes**: the package is bundled and minified by esbuild. Upload the release's *Source code (zip)*, or `git archive --format=zip --output=release/ado-pr-diff-<version>-source.zip HEAD` |
+| Source code | Asked right after **Submit Version**: answer **Yes** (the package is bundled and minified by esbuild) and upload the release's *Source code (zip)*, or `git archive --format=zip --output=release/ado-pr-diff-<version>-source.zip HEAD` |
 
 The add-on ID is `ado-pr-diff@alexandrebedel` (in `build.mjs`). Keep it: changing it makes a new add-on and stops updates for existing users.
 
