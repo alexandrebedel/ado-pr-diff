@@ -15,7 +15,7 @@
 - Changed images (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO) are shown on demand, before and after side by side, with their dimensions and size.
 - Colors follow the Azure DevOps theme (background, text, borders, accent color, dark mode).
 - No flash on load: the native view is hidden from the page's very first render.
-- **ADO view** switches back to the native view. The **GitHub view** pill brings the extension back.
+- **ADO view** switches back to the native view. **GitHub view**, at the same spot in the native toolbar, brings the extension back.
 
 ## File tree
 

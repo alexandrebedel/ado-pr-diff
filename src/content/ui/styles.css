@@ -2018,30 +2018,24 @@ button.hint:hover {
   color: var(--syn-keyword);
 }
 
-.pill {
+.root.switch {
+  position: static;
+  display: flex;
+  margin-left: 8px;
+  overflow: visible;
+  background: none;
+}
+
+.root.switch.floating {
+  --btn-bg: var(--canvas);
+  --btn-hover: var(--subtle);
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  inset: auto 20px 20px auto;
   z-index: 2147483000;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-  background: #1f2328;
-  color: #ffffff;
-  font: 600 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  box-shadow: 0 8px 24px #25292e33;
-  cursor: pointer;
+  margin: 0;
 }
 
-.pill:hover {
-  background: #32383f;
-}
-
-.pill:focus-visible {
-  outline: 2px solid #0969da;
-  outline-offset: 2px;
+.switch.floating .btn {
+  border-color: var(--border);
+  box-shadow: var(--shadow);
 }
