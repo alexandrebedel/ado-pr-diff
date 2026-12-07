@@ -12,9 +12,10 @@
 - Generated and lock files (`package-lock.json`, `*.Designer.cs`, `*.g.cs`, `*.min.js`, `generated/` folders…) are collapsed by default with a **Generated** badge. You can change this in the gear menu.
 - Invisible and bidirectional characters, including lone line endings and filler characters, are flagged in the diff and in paths, with a warning at the top of the file.
 - A file where only line endings or non-UTF-8 bytes changed says so, instead of "No changes".
+- Changed images (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO) are shown on demand, before and after side by side, with their dimensions and size.
 - Colors follow the Azure DevOps theme (background, text, borders, accent color, dark mode).
 - No flash on load: the native view is hidden from the page's very first render.
-- **ADO view** switches back to the native view. The **GitHub view** pill brings the extension back.
+- **ADO view** switches back to the native view. **GitHub view**, at the same spot in the native toolbar, brings the extension back.
 
 ## File tree
 
@@ -46,6 +47,7 @@
 ## Comments
 
 - Threads sit on their lines. Read, reply, resolve and reactivate them in place.
+- **Hide** folds any thread, resolved or not, to keep the code readable. Resolved threads start folded.
 - A comment written on an older update follows its line into the version you're looking at, even onto a deleted line. If that line no longer exists, the comment is listed below the file, under **Comments on lines outside this diff**.
 - Start a new thread with the **+** button that shows up when you hover a line.
 - Comment on a whole file with the **+** button in its header. The thread shows at the top of the file.

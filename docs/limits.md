@@ -16,7 +16,7 @@ These guardrails keep the tab responsive on huge pull requests.
 | When | What happens |
 |---|---|
 | A file has more than 1,500 changed lines, or is deleted | It's shown on demand |
-| A file is over 3 MB or 100,000 lines | It isn't displayed |
+| A file is over 3 MB or 100,000 lines | It isn't displayed, except images, shown on demand |
 | A file is over 1.5 MB | No syntax highlighting |
 | Word-level highlighting takes more than 250 ms on a file | The rest of the file only gets line-level highlighting |
 | Highlighting or diffing takes more than 10 s in a worker | The file is shown without highlighting |

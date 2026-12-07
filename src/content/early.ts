@@ -2,12 +2,13 @@ const MODE_ATTRIBUTE = 'data-ado-pr-diff-mode';
 const EARLY_STYLE_ID = 'ado-pr-diff-early';
 
 export const NATIVE_SPLITTER = '.repos-changes-explorer-splitter';
+export const NATIVE_TOOLBAR = '.repos-compare-toolbar';
 
 export function installEarlyStyle() {
   if (document.getElementById(EARLY_STYLE_ID)) return;
   const style = document.createElement('style');
   style.id = EARLY_STYLE_ID;
-  style.textContent = `html[${MODE_ATTRIBUTE}="on"] .repos-compare-toolbar, html[${MODE_ATTRIBUTE}="on"] ${NATIVE_SPLITTER} { display: none !important; }`;
+  style.textContent = `html[${MODE_ATTRIBUTE}="on"] ${NATIVE_TOOLBAR}, html[${MODE_ATTRIBUTE}="on"] ${NATIVE_SPLITTER} { display: none !important; }`;
   (document.head ?? document.documentElement).appendChild(style);
 }
 

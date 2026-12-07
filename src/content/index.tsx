@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { parsePrRoute, routeKey } from './ado/route';
 import { sessionFor, type Session } from './ado/session';
-import { installEarlyStyle, NATIVE_SPLITTER, setMode } from './early';
+import { installEarlyStyle, NATIVE_SPLITTER, NATIVE_TOOLBAR, setMode } from './early';
 import type { PrRoute } from './model/types';
 import { loadEnabled, saveEnabled } from './settings';
 import { App } from './ui/App';
@@ -14,14 +14,14 @@ const STATUS_ATTRIBUTE = 'data-ado-pr-diff-status';
 const SHADOW_MODE: ShadowRootMode = __DEV__ ? 'open' : 'closed';
 const WAIT_LIMIT_MS = 8000;
 
-let waiting: { key: string; since: number } | null = null;
+const waits = new Map<'splitter' | 'toolbar', { key: string; since: number }>();
 
 let host: HTMLElement | null = null;
 let mountPoint: HTMLElement | null = null;
 let mountedKey = '';
 let mounted: { route: PrRoute; session: Session; theme: 'light' | 'dark' } | null = null;
 let enabled = true;
-let pill: HTMLElement | null = null;
+let pill: { host: HTMLElement; slot: HTMLElement; look: string } | null = null;
 
 function setStatus(value: string) {
   if (document.documentElement.getAttribute(STATUS_ATTRIBUTE) !== value) document.documentElement.setAttribute(STATUS_ATTRIBUTE, value);
@@ -114,33 +114,58 @@ function mount(target: HTMLElement, route: PrRoute) {
   setStatus('mounted');
 }
 
-function showPill(visible: boolean) {
-  if (visible && !pill && document.body) {
-    pill = document.createElement('div');
-    pill.setAttribute(HOST_ATTRIBUTE, 'pill');
-    const shadow = pill.attachShadow({ mode: SHADOW_MODE });
-    attachStyles(shadow);
-    const slot = document.createElement('div');
-    shadow.appendChild(slot);
-    render(
-      <button class="pill" title="Show the GitHub-style diff" onClick={enable}>
-        GitHub view
-      </button>,
-      slot,
-    );
-    document.body.appendChild(pill);
-  } else if (!visible && pill) {
-    pill.remove();
-    pill = null;
-  }
+function createPill() {
+  const element = document.createElement('div');
+  element.setAttribute(HOST_ATTRIBUTE, 'pill');
+  element.style.cssText = 'flex: none;';
+  const shadow = element.attachShadow({ mode: SHADOW_MODE });
+  attachStyles(shadow);
+  const slot = document.createElement('div');
+  shadow.appendChild(slot);
+  return { host: element, slot, look: '' };
 }
 
-function waitedTooLong(key: string): boolean {
-  if (waiting?.key !== key) {
-    waiting = { key, since: Date.now() };
+function removePill() {
+  if (!pill) return;
+  render(null, pill.slot);
+  pill.host.remove();
+  pill = null;
+}
+
+function showPill(route: PrRoute | null) {
+  const toolbar = route ? document.querySelector<HTMLElement>(NATIVE_TOOLBAR) : null;
+  if (!route || toolbar) waits.delete('toolbar');
+  const floating = !!route && !toolbar && !!document.body && waitedTooLong('toolbar', routeKey(route));
+  if (!toolbar && !floating) {
+    removePill();
+    return;
+  }
+  pill ??= createPill();
+  const theme = detectTheme();
+  const look = `${theme} ${floating}`;
+  if (pill.look !== look) {
+    pill.look = look;
+    render(
+      <div class={`root switch${floating ? ' floating' : ''}`} data-theme={theme}>
+        <button class="btn" title="Show the GitHub-style diff" onClick={enable}>
+          GitHub view
+        </button>
+      </div>,
+      pill.slot,
+    );
+  }
+  const misplaced = toolbar ? toolbar.lastElementChild !== pill.host : pill.host.parentElement !== document.body;
+  if (misplaced) (toolbar ?? document.body).appendChild(pill.host);
+}
+
+function waitedTooLong(what: 'splitter' | 'toolbar', key: string): boolean {
+  let wait = waits.get(what);
+  if (wait?.key !== key) {
+    wait = { key, since: Date.now() };
+    waits.set(what, wait);
     setTimeout(schedule, WAIT_LIMIT_MS + 100);
   }
-  return Date.now() - waiting.since > WAIT_LIMIT_MS;
+  return Date.now() - wait.since > WAIT_LIMIT_MS;
 }
 
 function sync() {
@@ -148,22 +173,22 @@ function sync() {
   if (route && enabled) sessionFor(route).preload();
   const onFiles = route !== null && route.tab === 'files';
   if (!route || !onFiles || !enabled) {
-    waiting = null;
+    waits.delete('splitter');
     setMode(route !== null && enabled);
     unmount();
-    showPill(onFiles && !enabled);
+    showPill(onFiles && !enabled ? route : null);
     setStatus(onFiles ? 'disabled' : 'idle');
     return;
   }
-  showPill(false);
+  showPill(null);
   const target = document.querySelector<HTMLElement>(NATIVE_SPLITTER)?.parentElement ?? null;
   if (!target) {
-    const expired = waitedTooLong(routeKey(route));
+    const expired = waitedTooLong('splitter', routeKey(route));
     setMode(!expired);
     setStatus(expired ? 'unsupported' : 'waiting');
     return;
   }
-  waiting = null;
+  waits.delete('splitter');
   setMode(true);
   if (host && host.isConnected && host.parentElement === target && mountedKey === routeKey(route)) {
     refreshTheme();

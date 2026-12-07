@@ -50,6 +50,7 @@ import {
 } from './shortcuts';
 import { modelFor, statsFor } from './prepare';
 import { clampWidth, Resizer } from './Resizer';
+import { revealThread } from './ThreadView';
 import { Toolbar, type ExtensionCount } from './Toolbar';
 
 const NO_THREADS: Thread[] = [];
@@ -727,6 +728,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     const from = position();
     const thread = nextUnresolved(pane, undefined, from);
     if (thread) {
+      revealThread(thread);
       moveTo(thread, MARGIN);
       return;
     }
@@ -742,6 +744,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
         const section = fileSections(pane).find((item) => item.dataset.path === target.path);
         const found = section ? nextUnresolved(pane, section) : null;
         if (found) {
+          revealThread(found);
           moveTo(found, MARGIN);
           return;
         }
