@@ -84,7 +84,9 @@ function CommentItem({ comment, ...p }: ThreadViewProps & { comment: Comment }) 
       <div class="cmt-main">
         <p class="who">
           <b>{comment.author}</b>
-          <span title={comment.date}>{timeAgo(comment.date)}</span>
+          <span class="when" title={comment.date}>
+            {timeAgo(comment.date)}
+          </span>
           <span class="cmt-actions">
             <button
               class={`ghost like${liked ? ' on' : ''}`}
