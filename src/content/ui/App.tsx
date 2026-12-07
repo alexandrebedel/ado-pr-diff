@@ -678,7 +678,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     const current = new Set(buildReport.builds.filter((item) => item.source === latestSource).map((item) => item.id));
     return issuesByPath(
       dedupeIssues(buildReport.issues.filter((issue) => current.has(issue.build))),
-      files.map((file) => file.path),
+      files.filter((file) => file.kind !== 'delete').map((file) => file.path),
     );
   }, [buildReport, files, comparison, latestIteration, latestSource]);
 
