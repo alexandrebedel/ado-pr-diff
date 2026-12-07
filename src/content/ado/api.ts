@@ -142,7 +142,7 @@ const FIRST_BATCH_FILES = 10;
 const BATCH_IDS = 120;
 export const MAX_PREFETCH_FILES = 2000;
 const BINARY_PATH =
-  /\.(?:png|jpe?g|gif|webp|ico|bmp|tiff?|pdf|zip|7z|gz|tgz|tar|rar|dll|exe|pdb|so|dylib|bin|nupkg|snk|pfx|p12|jks|keystore|woff2?|ttf|otf|eot|mp[34]|wav|ogg|webm|mov|avi|xlsx?|docx?|pptx?|dacpac|bacpac|db|sqlite|jar|class|apk|aab|ipa)$/i;
+  /\.(?:a?png|jpe?g|gif|webp|avif|ico|bmp|tiff?|pdf|zip|7z|gz|tgz|tar|rar|dll|exe|pdb|so|dylib|bin|nupkg|snk|pfx|p12|jks|keystore|woff2?|ttf|otf|eot|mp[34]|wav|ogg|webm|mov|avi|xlsx?|docx?|pptx?|dacpac|bacpac|db|sqlite|jar|class|apk|aab|ipa)$/i;
 const VISIT_PROVIDER = 'ms.vss-code-web.pr-detail-visit-data-provider';
 const CONTRIBUTION_ACCEPT =
   'application/json;api-version=5.0-preview.1;excludeUrls=true;enumsAsNumbers=true;msDateFormat=true;noArrayWrap=true';
@@ -422,6 +422,7 @@ export class AdoClient {
   private readonly identities = new Map<string, Promise<string | null>>();
   private readonly mergeSources = new Map<string, Promise<string | null>>();
   private readonly versions = new Map<string, Promise<string[] | null>>();
+  private readonly sizes = new Map<string, Promise<number | null>>();
   private running = 0;
   private background = false;
 
@@ -686,6 +687,24 @@ export class AdoClient {
     }
     const bytes = await readCapped(res, MAX_BLOB_BYTES);
     return toContent(bytes, declared || MAX_BLOB_BYTES + 1);
+  }
+
+  imageUrl(objectId: string): string {
+    return `${this.git}/blobs/${objectId}?$format=octetstream&resolveLfs=true&api-version=7.1`;
+  }
+
+  blobSize(objectId: string): Promise<number | null> {
+    const cached = this.sizes.get(objectId);
+    if (cached) return cached;
+    const request = blobQueue(() => json<{ size?: unknown }>(`${this.git}/blobs/${objectId}?api-version=7.1`)).then(
+      (raw) => (typeof raw.size === 'number' ? raw.size : null),
+      () => {
+        this.sizes.delete(objectId);
+        return null;
+      },
+    );
+    this.sizes.set(objectId, request);
+    return request;
   }
 
   /** Lines of a file as of a commit, or null for a binary or too large file. */

@@ -12,6 +12,7 @@
 - Generated and lock files (`package-lock.json`, `*.Designer.cs`, `*.g.cs`, `*.min.js`, `generated/` folders…) are collapsed by default with a **Generated** badge. You can change this in the gear menu.
 - Invisible and bidirectional characters, including lone line endings and filler characters, are flagged in the diff and in paths, with a warning at the top of the file.
 - A file where only line endings or non-UTF-8 bytes changed says so, instead of "No changes".
+- Changed images (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO) are shown on demand, before and after side by side, with their dimensions and size.
 - Colors follow the Azure DevOps theme (background, text, borders, accent color, dark mode).
 - No flash on load: the native view is hidden from the page's very first render.
 - **ADO view** switches back to the native view. The **GitHub view** pill brings the extension back.

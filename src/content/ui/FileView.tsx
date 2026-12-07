@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'p
 import type { AdoClient } from '../ado/api';
 import { routeKey } from '../ado/route';
 import { languageFor } from '../model/highlight';
+import { isImage } from '../model/images';
 import { basename, dirname } from '../model/tree';
 import type { BuildIssue, CommentRange, Comparison, DiffStat, FileChange, LineSpan, PrRoute, PullRequest, Thread, ThreadStatus } from '../model/types';
 import { NEAR, VISIBLE } from '../scheduler';
@@ -14,6 +15,7 @@ import { DiffBody, ROW_HEIGHT, type Linked, type Restore, type Reveal, type Thre
 import { Blocks, formatCount } from './Diffstat';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Icon } from './icons';
+import { ImageDiff } from './ImageDiff';
 import { cachedPrepared, prepare, type Invisible, type Prepared } from './prepare';
 import { MarkdownEditor } from './MarkdownEditor';
 import { ThreadView } from './ThreadView';
@@ -166,7 +168,8 @@ function FileViewImpl(p: FileViewProps) {
   const [fileComposer, setFileComposer] = useState(() => !!getDraft(fileDraftKey));
   const unchangedRename = p.file.kind === 'rename' && !!p.file.objectId && p.file.objectId === p.file.originalObjectId;
   const deletedHidden = p.file.kind === 'delete' && !force;
-  const wanted = reached && open && !p.hidden && !unchangedRename && !deletedHidden;
+  const image = isImage(p.file.path);
+  const wanted = reached && open && !p.hidden && !unchangedRename && !deletedHidden && !image;
   const cached = useMemo(
     () => (wanted ? cachedPrepared(p.file, language, hideWhitespace, force) : null),
     [wanted, p.file, language, hideWhitespace, force],
@@ -285,6 +288,7 @@ function FileViewImpl(p: FileViewProps) {
   let content: ComponentChildren = null;
   if (open) {
     if (unchangedRename) note = <div class="note">File renamed without changes.</div>;
+    else if (image) note = <ImageDiff client={p.client} file={p.file} reached={reached} />;
     else if (deletedHidden)
       note = (
         <div class="note">
