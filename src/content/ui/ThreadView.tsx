@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getDraft } from '../drafts';
 import { decodeMentions } from '../model/mentions';
 import type { Anchor } from '../model/selection';
@@ -10,6 +10,12 @@ import { Markdown } from './Markdown';
 import { MarkdownEditor } from './MarkdownEditor';
 
 const RESOLVED: ThreadStatus[] = ['fixed', 'wontFix', 'closed', 'byDesign'];
+const REVEAL_EVENT = 'ado-pr-diff-reveal';
+const openThreads = new Map<string, boolean>();
+
+export function revealThread(element: HTMLElement) {
+  element.dispatchEvent(new Event(REVEAL_EVENT));
+}
 const LABELS: Record<ThreadStatus, string> = {
   active: 'Active',
   pending: 'Pending',
@@ -177,17 +183,41 @@ export function ThreadView(props: ThreadViewProps) {
 function PostedThread(props: ThreadViewProps) {
   const { thread, anchor, language, draftScope, onUpload, onSearchPeople, onReply, onStatus } = props;
   const resolved = RESOLVED.includes(thread.status);
-  const [open, setOpen] = useState(!resolved);
+  const openKey = `${draftScope}|${thread.id}`;
+  const [open, setOpen] = useState(() => openThreads.get(openKey) ?? !resolved);
   const [replying, setReplying] = useState(() => !!getDraft(`${draftScope}|reply:${thread.id}`));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
   const names = useMentionNames(thread.mentions);
   const count = thread.comments.length;
 
+  const show = (next: boolean, focus = true) => {
+    openThreads.set(openKey, next);
+    toggled.current = focus;
+    setOpen(next);
+  };
+
+  useEffect(() => {
+    if (!toggled.current) return;
+    toggled.current = false;
+    if (!box.current?.matches(':focus-within')) toggle.current?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const reveal = () => show(true, false);
+    element.addEventListener(REVEAL_EVENT, reveal);
+    return () => element.removeEventListener(REVEAL_EVENT, reveal);
+  }, [open, openKey]);
+
   if (!open) {
     return (
-      <div class="thread folded" data-status={thread.status}>
-        <button class="fold-bar" onClick={() => setOpen(true)}>
+      <div ref={box} class="thread folded" data-status={thread.status}>
+        <button ref={toggle} class="fold-bar" aria-expanded={false} onClick={() => show(true)}>
           <Icon name="comment" />
           <span>
             {LABELS[thread.status]} conversation · {count} {count > 1 ? 'comments' : 'comment'}
@@ -211,15 +241,13 @@ function PostedThread(props: ThreadViewProps) {
   };
 
   return (
-    <div class="thread" data-status={thread.status}>
-      {resolved && (
-        <div class="thread-bar">
-          <span class="state">{LABELS[thread.status]}</span>
-          <button class="link" onClick={() => setOpen(false)}>
-            Hide
-          </button>
-        </div>
-      )}
+    <div ref={box} class="thread" data-status={thread.status}>
+      <div class="thread-bar">
+        <span class="state">{LABELS[thread.status]}</span>
+        <button ref={toggle} class="link" aria-expanded={true} onClick={() => show(false)}>
+          Hide
+        </button>
+      </div>
       {thread.comments.map((comment) => (
         <CommentItem key={comment.id} {...props} comment={comment} />
       ))}
