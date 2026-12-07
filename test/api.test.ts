@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mapChange, mapThread, namesFromPicker, toKind } from '../src/content/ado/api';
+import { mapChange, mapThread, namesFromPicker, toKind, viewedKey } from '../src/content/ado/api';
+import type { FileChange } from '../src/content/model/types';
 
 describe('toKind', () => {
   it('maps ADO change types', () => {
@@ -16,7 +17,7 @@ describe('mapChange', () => {
     const oldId = 'a'.repeat(40);
     const newId = 'b'.repeat(40);
     expect(mapChange({ changeType: 'add', item: { path: '/src', isFolder: true } })).toBeNull();
-    expect(mapChange({ changeType: 'delete', changeTrackingId: 3, item: { path: '/a.cs', objectId: oldId } })).toEqual({
+    expect(mapChange({ changeType: 'delete', changeTrackingId: 3, originalPath: '/a.cs', item: { path: null, originalObjectId: oldId } })).toEqual({
       path: '/a.cs',
       originalPath: null,
       kind: 'delete',
@@ -33,11 +34,38 @@ describe('mapChange', () => {
     expect(mapChange({ changeType: 'add', item: { path: '/d.cs', objectId: newId, originalObjectId: oldId } })?.originalObjectId).toBeNull();
   });
 
+  it('takes the path of a deleted file from the change when its item has none', () => {
+    const oldId = 'a'.repeat(40);
+    expect(mapChange({ changeType: 'delete', sourceServerItem: '/f.cs', item: { path: null, originalObjectId: oldId } })).toMatchObject({
+      path: '/f.cs',
+      originalPath: null,
+      originalObjectId: oldId,
+    });
+    expect(mapChange({ changeType: 'delete', originalPath: '/g.cs', item: { path: '/h.cs', originalObjectId: oldId } })?.path).toBe('/h.cs');
+    expect(mapChange({ changeType: 'delete', item: { path: null, originalObjectId: oldId } })).toBeNull();
+    expect(mapChange({ changeType: 'edit', originalPath: '/i.cs', item: { path: null, objectId: oldId } })).toBeNull();
+  });
+
   it('drops object ids that are not git hashes', () => {
     expect(mapChange({ changeType: 'edit', item: { path: '/e.cs', objectId: '../../x', originalObjectId: 'abc' } })).toMatchObject({
       objectId: null,
       originalObjectId: null,
     });
+  });
+});
+
+describe('viewedKey', () => {
+  it('keys a file by its new object id, and a deleted file by the null object id, like Azure DevOps', () => {
+    const file: FileChange = {
+      path: '/a.cs',
+      originalPath: null,
+      kind: 'edit',
+      objectId: `ab12cd34${'e'.repeat(32)}`,
+      originalObjectId: 'f'.repeat(40),
+      changeTrackingId: 1,
+    };
+    expect(viewedKey(file)).toBe('1@AB12CD34@/a.cs');
+    expect(viewedKey({ ...file, kind: 'delete', objectId: null })).toBe('1@00000000@/a.cs');
   });
 });
 
