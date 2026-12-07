@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getDraft } from '../drafts';
 import { decodeMentions } from '../model/mentions';
 import type { Anchor } from '../model/selection';
@@ -185,7 +185,7 @@ export function ThreadView(props: ThreadViewProps) {
 function PostedThread(props: ThreadViewProps) {
   const { thread, anchor, language, draftScope, onUpload, onSearchPeople, onReply, onStatus } = props;
   const resolved = RESOLVED.includes(thread.status);
-  const openKey = `${draftScope}|${thread.id}`;
+  const openKey = `${draftScope}|${thread.id}|${resolved ? 'resolved' : 'active'}`;
   const [open, setOpen] = useState(() => openThreads.get(openKey) ?? !resolved);
   const [replying, setReplying] = useState(() => !!getDraft(`${draftScope}|reply:${thread.id}`));
   const [busy, setBusy] = useState(false);
@@ -193,12 +193,14 @@ function PostedThread(props: ThreadViewProps) {
   const box = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const toggled = useRef(false);
+  const focusReply = useRef(false);
   const names = useMentionNames(thread.mentions);
   const count = thread.comments.length;
 
   const show = (next: boolean, focus = true) => {
     openThreads.set(openKey, next);
     toggled.current = focus;
+    focusReply.current = focus;
     setOpen(next);
   };
 
@@ -208,7 +210,8 @@ function PostedThread(props: ThreadViewProps) {
     if (!box.current?.matches(':focus-within')) toggle.current?.focus();
   }, [open]);
 
-  useEffect(() => {
+  // Before paint: `u` sends the event as soon as it finds the thread in the page.
+  useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
     const reveal = () => show(true, false);
@@ -258,7 +261,7 @@ function PostedThread(props: ThreadViewProps) {
           <MarkdownEditor
             placeholder="Reply…"
             submitLabel="Reply"
-            autoFocus
+            autoFocus={focusReply.current}
             draftKey={`${draftScope}|reply:${thread.id}`}
             anchor={anchor}
             language={language}
@@ -272,7 +275,13 @@ function PostedThread(props: ThreadViewProps) {
             onCancel={() => setReplying(false)}
           />
         ) : (
-          <button class="reply-btn" onClick={() => setReplying(true)}>
+          <button
+            class="reply-btn"
+            onClick={() => {
+              focusReply.current = true;
+              setReplying(true);
+            }}
+          >
             Reply…
           </button>
         )}
