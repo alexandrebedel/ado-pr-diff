@@ -402,7 +402,7 @@ function DiffBodyImpl(p: DiffBodyProps) {
   const plus = useRef<HTMLButtonElement>(null);
   const hovered = useRef<HTMLElement | null>(null);
   const versions = useRef(0);
-  const viewRef = useRef<View>();
+  const viewRef = useRef<View | undefined>(undefined);
   const latest = useRef({ model: p.model, split: p.split });
   latest.current = { model: p.model, split: p.split };
 
