@@ -24,7 +24,7 @@
     "@primer/octicons": "^19.43.0",
     "@types/chrome": "^0.3.9",
     "esbuild": "^0.28.2",
-    "material-icon-theme": "^5.40.0",
+    "material-icon-theme": "^5.41.0",
     "typescript": "~7.0.2",
     "vitest": "^5.1.2"
   }
