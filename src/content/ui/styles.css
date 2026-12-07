@@ -733,7 +733,6 @@
   position: relative;
   margin-bottom: 16px;
   border: 1px solid var(--border);
-  border-radius: 0 0 6px 6px;
   background: var(--canvas);
 }
 
@@ -751,13 +750,8 @@
   border-bottom: 1px solid var(--border);
 }
 
-.file.closed {
-  border-radius: 6px;
-}
-
 .file.closed .fh {
   border-bottom: 0;
-  border-radius: 5px;
 }
 
 .file.focused {
@@ -769,14 +763,8 @@
   position: absolute;
   z-index: 4;
   inset: -1px;
-  border: 1px solid var(--focus);
-  border-left-width: 2px;
-  border-radius: 0 0 6px 6px;
+  border: 2px solid var(--focus);
   pointer-events: none;
-}
-
-.file.closed.focused::before {
-  border-radius: 6px;
 }
 
 .file.focused > .fh {
@@ -985,12 +973,10 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 400px;
   overflow-x: auto;
-  border-radius: 0 0 6px 6px;
   background: var(--canvas);
 }
 
 .released {
-  border-radius: 0 0 6px 6px;
   background: var(--canvas);
 }
 
@@ -1510,7 +1496,6 @@ tr.thread-row > td {
 .thread {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 6px;
   background: var(--canvas);
 }
 
@@ -1712,7 +1697,7 @@ tr.thread-row > td {
 .editor {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 2px;
   background: var(--canvas);
 }
 
