@@ -5,7 +5,7 @@ import type { AdoClient } from '../ado/api';
 import { routeKey } from '../ado/route';
 import { languageFor } from '../model/highlight';
 import { basename, dirname } from '../model/tree';
-import type { BuildIssue, CommentRange, Comparison, DiffStat, FileChange, LineSpan, PrRoute, PullRequest, Thread, ThreadStatus } from '../model/types';
+import type { BuildIssue, ChangeKind, CommentRange, Comparison, DiffStat, FileChange, LineSpan, PrRoute, PullRequest, Thread, ThreadStatus } from '../model/types';
 import { NEAR, VISIBLE } from '../scheduler';
 import { errorMessage } from '../util';
 import { checkBudget, trackBody, type Body } from './budget';
@@ -64,7 +64,9 @@ interface Status {
 
 const trimSlash = (path: string) => path.replace(/^\//, '');
 
-function noChanges(hideWhitespace: boolean, invisible: Invisible): string {
+function noChanges(kind: ChangeKind, empty: boolean, hideWhitespace: boolean, invisible: Invisible): string {
+  if (empty && kind === 'add') return 'Empty file added.';
+  if (empty && kind === 'delete') return 'Empty file deleted.';
   if (hideWhitespace) return 'Only whitespace changes, hidden by your settings.';
   if (invisible === 'endings') return 'Only line endings or the byte order mark changed.';
   if (invisible === 'encoding') return 'The changed bytes are not valid UTF-8 and cannot be shown.';
@@ -333,7 +335,7 @@ function FileViewImpl(p: FileViewProps) {
             </button>
           </div>
         );
-    else if (!result.model.lines.some((line) => line.kind !== 'ctx')) note = <div class="note">{noChanges(hideWhitespace, result.invisible)}</div>;
+    else if (!result.model.lines.some((line) => line.kind !== 'ctx')) note = <div class="note">{noChanges(p.file.kind, result.model.lines.length === 0, hideWhitespace, result.invisible)}</div>;
     else
       content = (
         <>

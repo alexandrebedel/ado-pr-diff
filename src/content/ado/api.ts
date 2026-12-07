@@ -108,7 +108,7 @@ export interface RawChange {
   changeType?: string;
   originalPath?: string;
   sourceServerItem?: string;
-  item?: { path?: string; objectId?: string; originalObjectId?: string; isFolder?: boolean; gitObjectType?: string };
+  item?: { path?: string | null; objectId?: string; originalObjectId?: string; isFolder?: boolean; gitObjectType?: string };
 }
 
 interface RawIteration {
@@ -157,6 +157,7 @@ const IDENTITY_BATCH = 25;
 const BLOB_BUDGET = 192 * 1024 * 1024;
 const MARKER_SIZE = 64;
 const OBJECT_ID = /^[0-9a-f]{40}$/i;
+const NULL_OBJECT_ID = '0'.repeat(40);
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AVATAR_ORIGIN = 'https://dev.azure.com';
 
@@ -304,14 +305,15 @@ export function toKind(changeType = ''): ChangeKind {
 
 export function mapChange(entry: RawChange): FileChange | null {
   const item = entry.item ?? {};
-  if (item.isFolder || item.gitObjectType === 'tree' || !item.path) return null;
   const kind = toKind(entry.changeType);
+  const path = item.path || (kind === 'delete' ? entry.originalPath || entry.sourceServerItem : null);
+  if (item.isFolder || item.gitObjectType === 'tree' || !path) return null;
   return {
-    path: item.path,
+    path,
     originalPath: kind === 'rename' ? entry.originalPath ?? entry.sourceServerItem ?? null : null,
     kind,
     objectId: kind === 'delete' ? null : objectIdOf(item.objectId),
-    originalObjectId: kind === 'add' ? null : objectIdOf(item.originalObjectId) ?? (kind === 'delete' ? objectIdOf(item.objectId) : null),
+    originalObjectId: kind === 'add' ? null : objectIdOf(item.originalObjectId),
     changeTrackingId: Number.isInteger(entry.changeTrackingId) ? entry.changeTrackingId ?? 0 : 0,
   };
 }
@@ -371,7 +373,7 @@ export function mapThread(raw: RawThread): Thread | null {
 }
 
 export function viewedKey(file: FileChange): string {
-  const objectId = (file.objectId ?? file.originalObjectId ?? '').slice(0, 8).toUpperCase();
+  const objectId = (file.kind === 'delete' ? NULL_OBJECT_ID : file.objectId ?? file.originalObjectId ?? '').slice(0, 8).toUpperCase();
   return `1@${objectId}@${file.path}`;
 }
 
