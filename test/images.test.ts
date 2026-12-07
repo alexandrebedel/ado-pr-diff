@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { imageSides, isImage } from '../src/content/model/images';
+import { imageSides, imageSize, isImage } from '../src/content/model/images';
 import type { ChangeKind, FileChange } from '../src/content/model/types';
 
 const OLD = 'a'.repeat(40);
@@ -25,6 +25,17 @@ describe('isImage', () => {
     for (const path of ['/icon.svg', '/scan.tiff', '/src/a.ts', '/README', '/a/.png', '/a/x.constructor', '/a/x.__proto__', '/png/readme']) {
       expect(isImage(path)).toBe(false);
     }
+  });
+});
+
+describe('imageSize', () => {
+  it('does not take a Git LFS pointer for the image', () => {
+    const pointer = (size: number) => `version https://git-lfs.github.com/spec/v1\noid sha256:${'e'.repeat(64)}\nsize ${size}\n`.length;
+    expect(imageSize(pointer(1))).toBeNull();
+    expect(imageSize(pointer(2_400_000_000))).toBeNull();
+    expect(imageSize(43)).toBe(43);
+    expect(imageSize(2048)).toBe(2048);
+    expect(imageSize(undefined)).toBeNull();
   });
 });
 

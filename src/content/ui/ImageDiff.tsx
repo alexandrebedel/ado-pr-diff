@@ -42,8 +42,16 @@ function ImagePane({ src, side, name, size }: { src: string; side: ImageSide; na
   );
 }
 
-export function ImageDiff({ client, file, reached }: { client: AdoClient; file: FileChange; reached: boolean }) {
-  const [shown, setShown] = useState(false);
+interface ImageDiffProps {
+  client: AdoClient;
+  file: FileChange;
+  reached: boolean;
+  shown: boolean;
+  onShow(): void;
+}
+
+export function ImageDiff({ client, file, reached, shown, onShow }: ImageDiffProps) {
+  const asked = useRef(false);
   const [sizes, setSizes] = useState<ReadonlyMap<string, number>>(new Map());
   const box = useRef<HTMLDivElement>(null);
   const sides = imageSides(file);
@@ -54,7 +62,7 @@ export function ImageDiff({ client, file, reached }: { client: AdoClient; file: 
     if (!reached || !ids) return;
     let alive = true;
     for (const id of ids.split(',')) {
-      void client.blobSize(id).then((size) => {
+      void client.imageSize(id).then((size) => {
         if (alive && size !== null) setSizes((current) => new Map(current).set(id, size));
       });
     }
@@ -64,7 +72,7 @@ export function ImageDiff({ client, file, reached }: { client: AdoClient; file: 
   }, [client, reached, ids]);
 
   useEffect(() => {
-    if (shown) box.current?.focus({ preventScroll: true });
+    if (shown && asked.current) box.current?.focus({ preventScroll: true });
   }, [shown]);
 
   if (!shown) {
@@ -76,7 +84,13 @@ export function ImageDiff({ client, file, reached }: { client: AdoClient; file: 
     return (
       <div class="note">
         Image not shown{weight}.{' '}
-        <button class="link" onClick={() => setShown(true)}>
+        <button
+          class="link"
+          onClick={() => {
+            asked.current = true;
+            onShow();
+          }}
+        >
           Show image
         </button>
       </div>

@@ -288,7 +288,7 @@ function FileViewImpl(p: FileViewProps) {
   let content: ComponentChildren = null;
   if (open) {
     if (unchangedRename) note = <div class="note">File renamed without changes.</div>;
-    else if (image) note = <ImageDiff client={p.client} file={p.file} reached={reached} />;
+    else if (image) note = <ImageDiff client={p.client} file={p.file} reached={reached} shown={force} onShow={() => setForce(true)} />;
     else if (deletedHidden)
       note = (
         <div class="note">

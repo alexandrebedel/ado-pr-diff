@@ -18,6 +18,7 @@ import type {
   Vote,
 } from '../model/types';
 import { diskCache } from '../cache';
+import { imageSize } from '../model/images';
 import { limiter } from '../util';
 import { routeKey } from './route';
 import { unzip } from './zip';
@@ -693,11 +694,11 @@ export class AdoClient {
     return `${this.git}/blobs/${objectId}?$format=octetstream&resolveLfs=true&api-version=7.1`;
   }
 
-  blobSize(objectId: string): Promise<number | null> {
+  imageSize(objectId: string): Promise<number | null> {
     const cached = this.sizes.get(objectId);
     if (cached) return cached;
     const request = blobQueue(() => json<{ size?: unknown }>(`${this.git}/blobs/${objectId}?api-version=7.1`)).then(
-      (raw) => (typeof raw.size === 'number' ? raw.size : null),
+      (raw) => imageSize(raw.size),
       () => {
         this.sizes.delete(objectId);
         return null;
