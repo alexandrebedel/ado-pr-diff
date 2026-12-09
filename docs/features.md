@@ -30,7 +30,7 @@
 
 - Pick the pull request updates to compare with checkboxes: click for one update, <kbd>Shift</kbd>+click for a range, or **All changes**.
 - An Azure DevOps URL that names updates (`iteration`, `base`) opens the same comparison.
-- When the author pushes new updates while you review, a banner offers **View new changes** (only what's new) or **View all changes** (the full, updated diff). It checks every minute while the tab is visible, on active pull requests.
+- When the author pushes new updates while you review, a banner offers **View new changes** (only what's new) or **View all changes** (the full, updated diff). It checks every minute while the tab is visible, on active pull requests, and replaces the Azure DevOps "New changes were pushed" banner.
 
 ## Links to lines
 

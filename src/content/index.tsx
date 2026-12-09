@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { parsePrRoute, routeKey } from './ado/route';
 import { sessionFor, type Session } from './ado/session';
-import { installEarlyStyle, NATIVE_SPLITTER, NATIVE_TOOLBAR, setMode } from './early';
+import { installEarlyStyle, NATIVE_SPLITTER, NATIVE_TOOLBAR, setMode, setView } from './early';
 import type { PrRoute } from './model/types';
 import { loadEnabled, saveEnabled } from './settings';
 import { App } from './ui/App';
@@ -60,6 +60,7 @@ function isolateKeys(root: ShadowRoot) {
 function unmount() {
   if (!host) return;
   if (mountPoint) render(null, mountPoint);
+  setView(false);
   host.remove();
   host = null;
   mountPoint = null;
@@ -108,6 +109,7 @@ function mount(target: HTMLElement, route: PrRoute) {
   mountPoint = document.createElement('div');
   shadow.appendChild(mountPoint);
   target.appendChild(host);
+  setView(true);
   mountedKey = routeKey(route);
   mounted = { route, session: sessionFor(route), theme: detectTheme() };
   renderApp();
