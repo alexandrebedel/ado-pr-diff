@@ -1,7 +1,9 @@
 import { pullRequestLink, threadLink } from './links';
 import type { PrRoute } from './types';
 
-const MAX_COMMENT_TEXT = 4000;
+const MAX_QUERY = 2800;
+const MAX_TITLE = 255;
+const ELLIPSIS = '…';
 
 export interface WorkItemType {
   name: string;
@@ -44,21 +46,46 @@ export function workItemDraft(
   threadId: number,
   comments: ReadonlyArray<{ author: string; text: string }>,
 ): WorkItemDraft {
-  let budget = MAX_COMMENT_TEXT;
-  const parts = [
+  const draft = { title: clip(`[Address PR Comments] ${title}`, MAX_TITLE), description: '' };
+  const fits = (description: string) => draftQuery({ title: draft.title, description }).length <= MAX_QUERY;
+  const links = [
     `<p>Pull request: <a href="${escapeHtml(pullRequestLink(route))}">${escapeHtml(`${route.prId} ${title}`)}</a></p>`,
     `<p>File: <a href="${escapeHtml(threadLink(route, path, threadId))}">${escapeHtml(path)}</a></p>`,
   ];
+  for (const link of links) if (fits(draft.description + link)) draft.description += link;
   for (const comment of comments) {
-    if (budget <= 0) break;
-    const text = comment.text.length > budget ? `${comment.text.slice(0, budget)}…` : comment.text;
-    budget -= text.length;
-    parts.push(`<p><b>${escapeHtml(comment.author)}</b></p>`, `<p>${escapeHtml(text).replace(/\r?\n/g, '<br>')}</p>`);
+    const whole = draft.description + commentHtml(comment.author, comment.text);
+    if (fits(whole)) {
+      draft.description = whole;
+      continue;
+    }
+    const chars = Array.from(comment.text);
+    let low = 0;
+    let high = chars.length;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (fits(draft.description + commentHtml(comment.author, `${chars.slice(0, middle).join('')}${ELLIPSIS}`))) low = middle;
+      else high = middle - 1;
+    }
+    if (low > 0) draft.description += commentHtml(comment.author, `${chars.slice(0, low).join('')}${ELLIPSIS}`);
+    break;
   }
-  return { title: `[Address PR Comments] ${title}`, description: parts.join('') };
+  return draft;
 }
 
 export function workItemUrl(route: PrRoute, type: string, draft: WorkItemDraft): string {
-  const query = [`[System.Title]=${encodeURIComponent(draft.title)}`, `[System.Description]=${encodeURIComponent(draft.description)}`].join('&');
-  return `https://dev.azure.com/${route.org}/${route.project}/_workitems/create/${encodeURIComponent(type)}?${query}`;
+  return `https://dev.azure.com/${route.org}/${route.project}/_workitems/create/${encodeURIComponent(type)}?${draftQuery(draft)}`;
+}
+
+function draftQuery(draft: WorkItemDraft): string {
+  return `[System.Title]=${encodeURIComponent(draft.title)}&[System.Description]=${encodeURIComponent(draft.description)}`;
+}
+
+function commentHtml(author: string, text: string): string {
+  return `<p><b>${escapeHtml(author)}</b></p><p>${escapeHtml(text).replace(/\r?\n/g, '<br>')}</p>`;
+}
+
+function clip(text: string, max: number): string {
+  const chars = Array.from(text);
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}${ELLIPSIS}` : text;
 }

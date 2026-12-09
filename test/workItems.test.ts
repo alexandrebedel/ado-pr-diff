@@ -33,11 +33,26 @@ describe('work items from a conversation', () => {
     expect(draft.description).not.toContain('<b>this');
   });
 
-  it('caps long conversations', () => {
-    const long = 'x'.repeat(5000);
-    const draft = workItemDraft(route, 'T', '/a.cs', 3, [{ author: 'A', text: long }, { author: 'B', text: 'dropped' }]);
-    expect(draft.description).toContain('…');
+  it('keeps the form URL short enough for Azure DevOps', () => {
+    const accented = 'é'.repeat(3000);
+    const draft = workItemDraft(route, 'T', '/a.cs', 3, [{ author: 'A', text: accented }, { author: 'B', text: 'dropped' }]);
+    const url = workItemUrl(route, 'Bug', draft);
+    expect(new URL(url).search.length).toBeLessThanOrEqual(2801);
+    expect(draft.description).toContain('discussionId=3');
+    expect(draft.description).toContain('é…');
     expect(draft.description).not.toContain('dropped');
+  });
+
+  it('never cuts a character in half', () => {
+    const draft = workItemDraft(route, 'T', '/a.cs', 3, [{ author: 'A', text: '😀'.repeat(2000) }]);
+    expect(() => workItemUrl(route, 'Bug', draft)).not.toThrow();
+    expect(draft.description).toContain('😀…');
+  });
+
+  it('fits the title in a work item title', () => {
+    const draft = workItemDraft(route, 'x'.repeat(400), '/a.cs', 3, []);
+    expect(Array.from(draft.title)).toHaveLength(255);
+    expect(draft.title.endsWith('…')).toBe(true);
   });
 
   it('opens the new work item form with the draft', () => {
