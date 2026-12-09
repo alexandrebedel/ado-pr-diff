@@ -128,9 +128,15 @@ function lockSide(event: MouseEvent) {
   else delete table.dataset.selecting;
 }
 
-function numberCell(target: EventTarget | null): HTMLTableCellElement | null {
+const LINE_NUMBER = /^\d+$/;
+
+function numberCell(target: EventTarget | null, split: boolean): HTMLTableCellElement | null {
   const cell = target instanceof Element ? target.closest('td.num') : null;
-  return cell instanceof HTMLTableCellElement && !cell.classList.contains('exp') && /^\d+$/.test(cell.textContent ?? '') ? cell : null;
+  if (!(cell instanceof HTMLTableCellElement) || cell.classList.contains('exp')) return null;
+  if (LINE_NUMBER.test(cell.textContent ?? '')) return cell;
+  if (split) return null;
+  const row = cell.parentElement ? [...cell.parentElement.children] : [];
+  return row.find((item): item is HTMLTableCellElement => item instanceof HTMLTableCellElement && item.classList.contains('num') && LINE_NUMBER.test(item.textContent ?? '')) ?? null;
 }
 
 export interface ThreadContext {
@@ -659,8 +665,8 @@ function DiffBodyImpl(p: DiffBodyProps) {
   const onOver = (event: MouseEvent) => {
     const element = event.target instanceof Element ? event.target : null;
     if (!element || element.closest('.add-cmt')) return;
-    const number = numberCell(element);
-    if (number && !number.title) number.title = LINK_HINT;
+    const number = element.closest<HTMLElement>('td.num');
+    if (number && !number.title && numberCell(number, p.split)) number.title = LINK_HINT;
     const target = lineCell(element);
     if (!target) onLeave();
     else if (target !== hovered.current) place(target);
@@ -690,12 +696,12 @@ function DiffBodyImpl(p: DiffBodyProps) {
   };
 
   const onTableDown = (event: MouseEvent) => {
-    if (event.shiftKey && numberCell(event.target)) event.preventDefault();
+    if (event.shiftKey && numberCell(event.target, p.split)) event.preventDefault();
     if (p.split) lockSide(event);
   };
 
   const onNumberClick = (event: MouseEvent) => {
-    const target = numberCell(event.target);
+    const target = numberCell(event.target, p.split);
     if (!target) return;
     const side: Side | null = target.cellIndex === 0 ? 'left' : target.cellIndex === (p.split ? 2 : 1) ? 'right' : null;
     if (!side) return;
