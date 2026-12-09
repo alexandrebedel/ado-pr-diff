@@ -1,9 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon, type IconName } from './icons';
-
-const GAP = 4;
-const EDGE = 8;
+import { outside, placeMenu } from './placement';
 
 interface MenuProps {
   label?: string;
@@ -29,17 +27,19 @@ export function Menu({ label, icon, title, active, align = 'left', wide, buttonC
     const element = popover.current;
     if (!open || !layer || !menu || !anchor || !element) return;
     element.showPopover();
+    const clips = clippingAncestors(anchor);
     const place = () => {
       if (!anchor.isConnected) return;
       const box = anchor.getBoundingClientRect();
-      const width = element.offsetWidth;
-      const height = element.offsetHeight;
-      const below = box.bottom + GAP;
-      const above = box.top - GAP - height;
-      const top = below + height > window.innerHeight - EDGE && above >= EDGE ? above : below;
-      const left = align === 'right' ? box.right - width : box.left;
-      element.style.top = `${top}px`;
-      element.style.left = `${Math.max(EDGE, Math.min(left, window.innerWidth - width - EDGE))}px`;
+      if (clips.some((clip) => outside(box, clip.getBoundingClientRect()))) {
+        setOpen(false);
+        return;
+      }
+      element.style.maxHeight = '';
+      const spot = placeMenu(box, element.offsetWidth, element.offsetHeight, { width: window.innerWidth, height: window.innerHeight }, align);
+      element.style.top = `${spot.top}px`;
+      element.style.left = `${spot.left}px`;
+      element.style.maxHeight = spot.maxHeight === null ? '' : `${spot.maxHeight}px`;
     };
     place();
     const resized = new ResizeObserver(place);
@@ -95,4 +95,12 @@ export function Menu({ label, icon, title, active, align = 'left', wide, buttonC
       )}
     </div>
   );
+}
+
+function clippingAncestors(element: HTMLElement): HTMLElement[] {
+  const found: HTMLElement[] = [];
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    if (getComputedStyle(node).overflowY !== 'visible') found.push(node);
+  }
+  return found;
 }
