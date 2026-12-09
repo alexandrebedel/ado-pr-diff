@@ -39,7 +39,15 @@ export function lineLink(route: PrRoute, comparison: Comparison, path: string, s
     `base=${comparison.base}`,
     `line=${formatLineSpan(span)}`,
   ].join('&');
-  return `https://dev.azure.com/${route.org}/${route.project}/_git/${route.repo}/pullrequest/${route.prId}?${query}`;
+  return `${pullRequestLink(route)}?${query}`;
+}
+
+export function pullRequestLink(route: PrRoute): string {
+  return `https://dev.azure.com/${route.org}/${route.project}/_git/${route.repo}/pullrequest/${route.prId}`;
+}
+
+export function threadLink(route: PrRoute, path: string, threadId: number): string {
+  return `${pullRequestLink(route)}?_a=files&path=${encodeURIComponent(path).replace(/%2F/g, '/')}&discussionId=${threadId}`;
 }
 
 export function spanIndexes(lines: DiffLine[], span: LineSpan): { first: number; last: number } | null {

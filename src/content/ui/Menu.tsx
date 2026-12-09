@@ -9,10 +9,11 @@ interface MenuProps {
   active?: boolean;
   align?: 'left' | 'right';
   wide?: boolean;
-  children: ComponentChildren;
+  buttonClass?: string;
+  children: ComponentChildren | ((close: () => void) => ComponentChildren);
 }
 
-export function Menu({ label, icon, title, active, align = 'left', wide, children }: MenuProps) {
+export function Menu({ label, icon, title, active, align = 'left', wide, buttonClass, children }: MenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -42,13 +43,13 @@ export function Menu({ label, icon, title, active, align = 'left', wide, childre
 
   return (
     <div class="menu" ref={ref}>
-      <button class={`btn${icon && !label ? ' icon' : ''}`} title={title} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button class={buttonClass ?? `btn${icon && !label ? ' icon' : ''}`} title={title} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>
         {icon && <Icon name={icon} />}
         {label}
         {active && <span class="dot" aria-label="active" />}
         <span class="caret" />
       </button>
-      {open && <div class={`popover ${align}${wide ? ' wide' : ''}`}>{children}</div>}
+      {open && <div class={`popover ${align}${wide ? ' wide' : ''}`}>{typeof children === 'function' ? children(() => setOpen(false)) : children}</div>}
     </div>
   );
 }

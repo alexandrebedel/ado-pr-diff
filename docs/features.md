@@ -47,6 +47,8 @@
 ## Comments
 
 - Threads sit on their lines. Read, reply, resolve and reactivate them in place.
+- The status menu at the top of a thread sets any status: active, pending, resolved, won't fix, closed or by design.
+- Copy a link to a thread, or start a work item from it: the new work item form opens with the pull request, the file and the comments in its description.
 - A file link from the Overview tab opens the file and scrolls to its thread.
 - **Hide** folds any thread, resolved or not, to keep the code readable. Resolved threads start folded.
 - A comment written on an older update follows its line into the version you're looking at, even onto a deleted line. If that line no longer exists, the comment is listed below the file, under **Comments on lines outside this diff**.

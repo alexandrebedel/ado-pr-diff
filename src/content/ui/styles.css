@@ -1526,12 +1526,70 @@ tr.thread-row > td {
   border-bottom: 1px solid var(--border);
 }
 
-.thread-bar .link {
+.thread-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   margin-left: auto;
 }
 
-.state {
+.thread-tools .link {
+  margin-left: 6px;
+}
+
+.thread-bar .ghost.state,
+.thread-bar .ghost.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.thread-bar .ghost.state {
+  margin-left: -6px;
   font-weight: 600;
+}
+
+.thread-bar .ghost.tool {
+  min-width: 24px;
+  padding: 0 4px;
+}
+
+.thread-bar .popover {
+  min-width: 180px;
+  font-size: 14px;
+  color: var(--fg);
+}
+
+button.menu-item {
+  width: 100%;
+  text-align: left;
+}
+
+button.menu-item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.menu-check {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  color: var(--accent);
+}
+
+.type-mark {
+  flex: none;
+  width: 4px;
+  height: 16px;
+  border-radius: 1px;
+}
+
+.menu-hint.error {
+  color: var(--danger);
 }
 
 .cmt {
