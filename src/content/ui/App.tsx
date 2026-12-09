@@ -39,6 +39,7 @@ import { FindBar } from './FindBar';
 import {
   currentSection,
   fileSections,
+  holdScroll,
   isEditable,
   MARGIN,
   nextUnresolved,
@@ -167,14 +168,14 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const [focused, setFocused] = useState<string | null>(null);
   const cursor = useRef<HTMLElement | null>(null);
   const jumping = useRef<string | null>(null);
-  const [expandRequest, setExpandRequest] = useState<{ path: string; tick: number } | null>(null);
+  const [expandRequest, setExpandRequest] = useState<{ path: string; tick: number } | null>(() => (route.path ? { path: route.path, tick: 1 } : null));
   const [treeWidth, setTreeWidth] = useState(DEFAULT_SETTINGS.treeWidth);
   const [mounting, setMounting] = useState<{ files: FileChange[] | null; count: number }>({ files: null, count: FIRST_FILES });
   const pendingPath = useRef<string | null>(route.path);
   const previousThreads = useRef(new Map<string, Thread[]>());
   const mountCount = mounting.files === files ? mounting.count : FIRST_FILES;
   const [linked, setLinked] = useState<LinkedLines | null>(() => (route.path && route.line ? { path: route.path, ...route.line, scroll: 1 } : null));
-  const [forcedPath, setForcedPath] = useState<string | null>(() => (route.path && route.line ? route.path : null));
+  const [forcedPath, setForcedPath] = useState<string | null>(() => route.path);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef(0);
   const [fresh, setFresh] = useState<Iteration[] | null>(null);
@@ -434,12 +435,27 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const viewedCount = files ? files.filter(isViewed).length : 0;
 
   const scrollToFile = useCallback(
-    (path: string) => {
+    (path: string, discussion: number | null = null, hold = true) => {
       if (!pane) return;
-      const target = [...pane.querySelectorAll<HTMLElement>('section.file')].find((section) => section.dataset.path === path);
-      if (!target) return;
-      pane.scrollTo({ top: target.offsetTop - 8 });
-      cursor.current = target;
+      const find = () => [...pane.querySelectorAll<HTMLElement>('section.file')].find((section) => section.dataset.path === path) ?? null;
+      let section = find();
+      if (!section) return;
+      pane.scrollTo({ top: section.offsetTop - 8 });
+      cursor.current = section;
+      if (!hold) return;
+      let thread: HTMLElement | null = null;
+      holdScroll(pane, () => {
+        if (discussion && !thread?.isConnected) {
+          thread = pane.querySelector<HTMLElement>(`.thread[data-thread="${discussion}"]`);
+          if (thread) {
+            revealThread(thread);
+            cursor.current = thread;
+          }
+        }
+        if (thread?.isConnected) return { element: thread, margin: MARGIN };
+        if (!section?.isConnected) section = find();
+        return section ? { element: section, margin: 8 } : null;
+      });
     },
     [pane],
   );
@@ -459,8 +475,8 @@ export function App({ route, session, theme, onExit }: AppProps) {
     const path = pendingPath.current;
     pendingPath.current = null;
     ensureMounted(path);
-    requestAnimationFrame(() => scrollToFile(path));
-  }, [files, pane, scrollToFile, ensureMounted]);
+    requestAnimationFrame(() => scrollToFile(path, route.discussion, !route.line));
+  }, [files, pane, scrollToFile, ensureMounted, route]);
 
   const copyLink = useCallback(
     (file: FileChange, span: LineSpan) => {

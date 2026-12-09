@@ -221,7 +221,7 @@ function PostedThread(props: ThreadViewProps) {
 
   if (!open) {
     return (
-      <div ref={box} class="thread folded" data-status={thread.status}>
+      <div ref={box} class="thread folded" data-status={thread.status} data-thread={thread.id}>
         <button ref={toggle} class="fold-bar" aria-expanded={false} onClick={() => show(true)}>
           <Icon name="comment" />
           <span>
@@ -246,7 +246,7 @@ function PostedThread(props: ThreadViewProps) {
   };
 
   return (
-    <div ref={box} class="thread" data-status={thread.status}>
+    <div ref={box} class="thread" data-status={thread.status} data-thread={thread.id}>
       <div class="thread-bar">
         <span class="state">{LABELS[thread.status]}</span>
         <button ref={toggle} class="link" aria-expanded={true} onClick={() => show(false)}>

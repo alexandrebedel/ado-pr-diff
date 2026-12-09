@@ -42,6 +42,44 @@ export function scrollToElement(pane: HTMLElement, element: Element, margin: num
   pane.scrollTo({ top: pane.scrollTop + offsetIn(pane, element) - margin });
 }
 
+export interface HoldTarget {
+  element: HTMLElement;
+  margin: number;
+}
+
+const HOLD_SETTLED_MS = 3000;
+const HOLD_MAX_MS = 15_000;
+const HOLD_RELEASE = ['wheel', 'touchstart', 'mousedown', 'keydown'];
+let releaseHold: (() => void) | null = null;
+
+export function holdScroll(pane: HTMLElement, locate: () => HoldTarget | null): () => void {
+  releaseHold?.();
+  const start = performance.now();
+  let moved = start;
+  let frame = 0;
+  const release = () => {
+    cancelAnimationFrame(frame);
+    for (const type of HOLD_RELEASE) document.removeEventListener(type, release, true);
+    if (releaseHold === release) releaseHold = null;
+  };
+  const tick = () => {
+    const now = performance.now();
+    const target = locate();
+    if (target?.element.isConnected) {
+      const before = pane.scrollTop;
+      const offset = offsetIn(pane, target.element) - target.margin;
+      if (Math.abs(offset) > 1) pane.scrollTo({ top: before + offset });
+      if (Math.abs(pane.scrollTop - before) > 1) moved = now;
+    }
+    if (now - moved > HOLD_SETTLED_MS || now - start > HOLD_MAX_MS) release();
+    else frame = requestAnimationFrame(tick);
+  };
+  for (const type of HOLD_RELEASE) document.addEventListener(type, release, { capture: true, passive: true });
+  releaseHold = release;
+  tick();
+  return release;
+}
+
 export function fileSections(pane: HTMLElement): HTMLElement[] {
   return [...pane.querySelectorAll<HTMLElement>('section.file:not([hidden])')];
 }

@@ -3,7 +3,7 @@ import type { DiffLine } from '../src/content/model/diff';
 import { formatLineSpan, initialComparison, lineLink, parseComparison, parseLineSpan, spanIndexes, spanLabel } from '../src/content/model/links';
 import type { Iteration } from '../src/content/model/types';
 
-const route = { org: 'org', project: 'Project%20One', repo: 'repo', prId: 7, tab: 'files', path: null, comparison: null, line: null };
+const route = { org: 'org', project: 'Project%20One', repo: 'repo', prId: 7, tab: 'files', path: null, comparison: null, line: null, discussion: null };
 const iterations = [1, 2, 3].map((id): Iteration => ({ id, sourceCommit: '', commonCommit: '', date: '', description: '' }));
 
 describe('line spans', () => {

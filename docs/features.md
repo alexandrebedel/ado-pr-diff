@@ -47,6 +47,7 @@
 ## Comments
 
 - Threads sit on their lines. Read, reply, resolve and reactivate them in place.
+- A file link from the Overview tab opens the file and scrolls to its thread.
 - **Hide** folds any thread, resolved or not, to keep the code readable. Resolved threads start folded.
 - A comment written on an older update follows its line into the version you're looking at, even onto a deleted line. If that line no longer exists, the comment is listed below the file, under **Comments on lines outside this diff**.
 - Start a new thread with the **+** button that shows up when you hover a line.
