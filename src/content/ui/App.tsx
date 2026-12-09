@@ -194,6 +194,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const changeComparison = useCallback((next: Comparison) => {
     setLinked(null);
     setForcedPath(null);
+    setExpandRequest(null);
     setComparison(next);
   }, []);
 
