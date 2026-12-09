@@ -45,6 +45,7 @@ export function scrollToElement(pane: HTMLElement, element: Element, margin: num
 export interface HoldTarget {
   element: HTMLElement;
   margin: number;
+  waiting?: boolean;
 }
 
 const HOLD_SETTLED_MS = 3000;
@@ -57,6 +58,7 @@ export function holdScroll(pane: HTMLElement, locate: () => HoldTarget | null): 
   const start = performance.now();
   let moved = start;
   let frame = 0;
+  let last: { element: HTMLElement; top: number; offset: number } | null = null;
   const release = () => {
     cancelAnimationFrame(frame);
     for (const type of HOLD_RELEASE) document.removeEventListener(type, release, true);
@@ -68,9 +70,15 @@ export function holdScroll(pane: HTMLElement, locate: () => HoldTarget | null): 
     if (target?.element.isConnected) {
       const before = pane.scrollTop;
       const offset = offsetIn(pane, target.element) - target.margin;
+      if (last?.element === target.element && scrolledByUser(before - last.top, offset - last.offset)) {
+        release();
+        return;
+      }
       if (Math.abs(offset) > 1) pane.scrollTo({ top: before + offset });
-      if (Math.abs(pane.scrollTop - before) > 1) moved = now;
-    }
+      const scrolled = pane.scrollTop - before;
+      if (Math.abs(scrolled) > 1 || target.waiting) moved = now;
+      last = { element: target.element, top: pane.scrollTop, offset: offset - scrolled };
+    } else last = null;
     if (now - moved > HOLD_SETTLED_MS || now - start > HOLD_MAX_MS) release();
     else frame = requestAnimationFrame(tick);
   };
@@ -78,6 +86,10 @@ export function holdScroll(pane: HTMLElement, locate: () => HoldTarget | null): 
   releaseHold = release;
   tick();
   return release;
+}
+
+function scrolledByUser(scrolled: number, shift: number): boolean {
+  return Math.abs(scrolled) > 1 && Math.abs(scrolled + shift) <= 1;
 }
 
 export function fileSections(pane: HTMLElement): HTMLElement[] {

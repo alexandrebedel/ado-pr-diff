@@ -20,6 +20,10 @@ const openThreads = new Map<string, boolean>();
 export function revealThread(element: HTMLElement) {
   element.dispatchEvent(new Event(REVEAL_EVENT));
 }
+
+export function findThread(root: ParentNode, id: number): HTMLElement | null {
+  return root.querySelector<HTMLElement>(`.thread[data-thread="${id}"]`);
+}
 const LABELS: Record<ThreadStatus, string> = {
   active: 'Active',
   pending: 'Pending',

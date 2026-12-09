@@ -52,7 +52,7 @@ import {
 } from './shortcuts';
 import { modelFor, statsFor } from './prepare';
 import { clampWidth, Resizer } from './Resizer';
-import { revealThread } from './ThreadView';
+import { findThread, revealThread } from './ThreadView';
 import { Toolbar, type ExtensionCount } from './Toolbar';
 
 const NO_THREADS: Thread[] = [];
@@ -446,7 +446,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
       let thread: HTMLElement | null = null;
       holdScroll(pane, () => {
         if (discussion && !thread?.isConnected) {
-          thread = pane.querySelector<HTMLElement>(`.thread[data-thread="${discussion}"]`);
+          thread = findThread(pane, discussion);
           if (thread) {
             revealThread(thread);
             cursor.current = thread;
@@ -454,7 +454,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
         }
         if (thread?.isConnected) return { element: thread, margin: MARGIN };
         if (!section?.isConnected) section = find();
-        return section ? { element: section, margin: 8 } : null;
+        return section ? { element: section, margin: 8, waiting: discussion !== null } : null;
       });
     },
     [pane],
