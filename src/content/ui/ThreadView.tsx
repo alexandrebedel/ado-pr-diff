@@ -3,7 +3,7 @@ import { getDraft } from '../drafts';
 import { decodeMentions } from '../model/mentions';
 import type { Anchor } from '../model/selection';
 import type { Comment, Person, Thread, ThreadStatus } from '../model/types';
-import { errorMessage, timeAgo } from '../util';
+import { errorMessage, formatDate, timeAgo } from '../util';
 import { useMentionNames } from './context';
 import { Icon } from './icons';
 import { Markdown } from './Markdown';
@@ -84,7 +84,7 @@ function CommentItem({ comment, ...p }: ThreadViewProps & { comment: Comment }) 
       <div class="cmt-main">
         <p class="who">
           <b>{comment.author}</b>
-          <span class="when" title={comment.date}>
+          <span class="when" title={formatDate(comment.date)}>
             {timeAgo(comment.date)}
           </span>
           <span class="cmt-actions">
