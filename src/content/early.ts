@@ -29,12 +29,15 @@ export function setView(on: boolean) {
 }
 
 export function watchNativeNewChanges(onShown: () => void): () => void {
-  let shown = document.getElementById(NATIVE_NEW_CHANGES_BUTTON) !== null;
-  const observer = new MutationObserver(() => {
-    const now = document.getElementById(NATIVE_NEW_CHANGES_BUTTON) !== null;
-    if (now && !shown) onShown();
-    shown = now;
-  });
+  let reported: Element | null = null;
+  const sync = () => {
+    const button = document.getElementById(NATIVE_NEW_CHANGES_BUTTON);
+    if (!button || button === reported) return;
+    reported = button;
+    onShown();
+  };
+  const observer = new MutationObserver(sync);
   observer.observe(document.body, { childList: true, subtree: true });
+  sync();
   return () => observer.disconnect();
 }
