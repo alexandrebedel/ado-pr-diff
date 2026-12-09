@@ -7,7 +7,11 @@ const store = new Map<string, unknown>();
 const listeners = new Set<Listener>();
 const notify = (changes: Record<string, { newValue?: unknown }>) => listeners.forEach((listener) => listener(changes, 'local'));
 
+const runtime: { id?: string } = { id: 'extension' };
+const onChanged = { addListener: (listener: Listener) => listeners.add(listener), removeListener: (listener: Listener) => listeners.delete(listener) };
+
 (globalThis as unknown as { chrome: unknown }).chrome = {
+  runtime,
   storage: {
     local: {
       get: async (keys: string | null) => (keys === null ? Object.fromEntries(store) : store.has(keys) ? { [keys]: store.get(keys) } : {}),
@@ -21,7 +25,10 @@ const notify = (changes: Record<string, { newValue?: unknown }>) => listeners.fo
         notify(Object.fromEntries(list.map((key) => [key, {}])));
       },
     },
-    onChanged: { addListener: (listener: Listener) => listeners.add(listener), removeListener: (listener: Listener) => listeners.delete(listener) },
+    get onChanged() {
+      if (!runtime.id) throw new Error('Extension context invalidated.');
+      return onChanged;
+    },
   },
 };
 
@@ -69,5 +76,16 @@ describe('pending review storage', () => {
     stop();
     await storePending(PR, comment('b', 2));
     expect(seen).toEqual(['changed']);
+  });
+
+  it('stops watching quietly once the extension was reloaded', () => {
+    const stop = watchPending(PR, () => undefined);
+    runtime.id = undefined;
+    try {
+      expect(stop).not.toThrow();
+    } finally {
+      runtime.id = 'extension';
+      listeners.clear();
+    }
   });
 });

@@ -22,12 +22,18 @@ let mountedKey = '';
 let mounted: { route: PrRoute; session: Session; theme: 'light' | 'dark' } | null = null;
 let enabled = true;
 let pill: { host: HTMLElement; slot: HTMLElement; look: string } | null = null;
+let retired = false;
+const stops: Array<() => void> = [];
 
 function setStatus(value: string) {
   if (document.documentElement.getAttribute(STATUS_ATTRIBUTE) !== value) document.documentElement.setAttribute(STATUS_ATTRIBUTE, value);
 }
 
 function report(error: unknown) {
+  if (!chrome.runtime?.id) {
+    schedule();
+    return;
+  }
   setStatus(`error: ${errorMessage(error)}`);
   console.error('[ado-pr-diff]', error);
 }
@@ -59,13 +65,23 @@ function isolateKeys(root: ShadowRoot) {
 
 function unmount() {
   if (!host) return;
-  if (mountPoint) render(null, mountPoint);
+  const point = mountPoint;
   setView(false);
   host.remove();
   host = null;
   mountPoint = null;
   mountedKey = '';
   mounted = null;
+  if (point) render(null, point);
+}
+
+function retire() {
+  retired = true;
+  for (const stop of stops.splice(0)) stop();
+  removePill();
+  setMode(false);
+  setStatus('retired');
+  unmount();
 }
 
 function renderApp() {
@@ -202,12 +218,13 @@ function sync() {
 
 let scheduled = false;
 function schedule() {
-  if (scheduled) return;
+  if (scheduled || retired) return;
   scheduled = true;
   requestAnimationFrame(() => {
     scheduled = false;
     try {
-      sync();
+      if (chrome.runtime?.id) sync();
+      else retire();
     } catch (error) {
       report(error);
     }
@@ -234,15 +251,22 @@ function start() {
     .catch(() => true)
     .then((value) => {
       enabled = value;
-      new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
-      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', schedule);
+      const observer = new MutationObserver(schedule);
+      observer.observe(document.documentElement, { childList: true, subtree: true });
+      const scheme = matchMedia('(prefers-color-scheme: dark)');
+      scheme.addEventListener('change', schedule);
       let lastHref = location.href;
-      setInterval(() => {
+      const timer = setInterval(() => {
         if (location.href !== lastHref) {
           lastHref = location.href;
           schedule();
         }
       }, 200);
+      stops.push(
+        () => observer.disconnect(),
+        () => scheme.removeEventListener('change', schedule),
+        () => clearInterval(timer),
+      );
       schedule();
     });
 }

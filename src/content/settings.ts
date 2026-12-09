@@ -70,7 +70,9 @@ export function watchSettings(onChange: (settings: Settings) => void): () => voi
     onChange(current);
   };
   chrome.storage.onChanged.addListener(listener);
-  return () => chrome.storage.onChanged.removeListener(listener);
+  return () => {
+    if (chrome.runtime?.id) chrome.storage.onChanged.removeListener(listener);
+  };
 }
 
 export async function loadEnabled(): Promise<boolean> {
