@@ -4,7 +4,7 @@
 
 ## Reading the diff
 
-- The whole pull request on one page: files stacked, sticky file headers, changed-line counts, and a **Viewed** checkbox synced with Azure DevOps.
+- The whole pull request on one page: files stacked, sticky file headers, changed-line counts, and a **Viewed** checkbox synced with Azure DevOps that takes you to the next unviewed file.
 - Syntax highlighting on every file, added files included (C#, TypeScript, HTML, SCSS, SQL, JSON, YAML, PowerShell…).
 - Changed words highlighted inside the line.
 - Collapsed context with expand buttons.
@@ -89,7 +89,7 @@ They work outside text fields. The gear menu lists them too.
 | <kbd>n</kbd> / <kbd>p</kbd> | Next / previous file |
 | <kbd>j</kbd> / <kbd>k</kbd> | Next / previous change |
 | <kbd>u</kbd> | Next unresolved thread |
-| <kbd>v</kbd> | Mark the file as viewed and go to the next one |
+| <kbd>v</kbd> | Toggle viewed on the file; marking it goes to the next unviewed one |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search the pull request (twice for the browser's search) |
 | <kbd>Esc</kbd> | Close |
 

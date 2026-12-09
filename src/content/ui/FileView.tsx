@@ -41,7 +41,7 @@ interface FileViewProps {
   comparison: Comparison;
   focused: boolean;
   expandTick: number;
-  onViewed(file: FileChange, viewed: boolean): void;
+  onViewed(file: FileChange, viewed: boolean): boolean;
   onThreadAdded(thread: Thread): void;
   onThreadUpdated(id: number, update: (thread: Thread) => Thread): void;
   reviewing: boolean;
@@ -461,7 +461,7 @@ function FileViewImpl(p: FileViewProps) {
                   e.currentTarget.checked = p.viewed;
                   return;
                 }
-                p.onViewed(p.file, e.currentTarget.checked);
+                if (p.onViewed(p.file, e.currentTarget.checked)) e.currentTarget.blur();
               }}
             />
             Viewed

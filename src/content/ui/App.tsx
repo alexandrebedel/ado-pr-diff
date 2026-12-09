@@ -5,6 +5,7 @@ import { routeKey } from '../ado/route';
 import type { Session } from '../ado/session';
 import { diskCache, maintainDiskCache } from '../cache';
 import { buildTree } from '../model/tree';
+import { viewedJump } from '../model/viewed';
 import type {
   BuildIssue,
   BuildReport,
@@ -165,6 +166,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const cursor = useRef<HTMLElement | null>(null);
+  const jumping = useRef<string | null>(null);
   const [expandRequest, setExpandRequest] = useState<{ path: string; tick: number } | null>(null);
   const [treeWidth, setTreeWidth] = useState(DEFAULT_SETTINGS.treeWidth);
   const [mounting, setMounting] = useState<{ files: FileChange[] | null; count: number }>({ files: null, count: FIRST_FILES });
@@ -490,10 +492,36 @@ export function App({ route, session, theme, onExit }: AppProps) {
       session.forget('viewed');
       client.setViewed(pr, [key], value).catch((e) => {
         apply(!value);
-        setNotice(`Could not update the viewed state: ${errorMessage(e)}`);
+        setNotice(`Could not mark ${file.path} as ${value ? 'viewed' : 'not viewed'}: ${errorMessage(e)}`);
       });
     },
     [client, pr, session],
+  );
+
+  const goToFile = useCallback(
+    (path: string) => {
+      ensureMounted(path);
+      setFocused(path);
+      jumping.current = path;
+      requestAnimationFrame(() => {
+        scrollToFile(path);
+        if (jumping.current === path) jumping.current = null;
+      });
+    },
+    [scrollToFile, ensureMounted],
+  );
+
+  const viewedFlow = useRef({ visibleFiles, isViewed });
+  viewedFlow.current = { visibleFiles, isViewed };
+  const markViewed = useCallback(
+    (file: FileChange, value: boolean) => {
+      const { visibleFiles: shown, isViewed: seen } = viewedFlow.current;
+      toggleViewed(file, value);
+      const target = viewedJump(shown, file.path, value, seen);
+      if (target) goToFile(target.path);
+      return !!target;
+    },
+    [toggleViewed, goToFile],
   );
 
   const addThread = useCallback(
@@ -710,14 +738,23 @@ export function App({ route, session, theme, onExit }: AppProps) {
       else if (section) moveTo(section, 0);
     } else if (key === 'u') nextUnresolvedConversation();
     else if (key === 'v') {
-      const section = sectionOf(position()) ?? currentSection(pane);
+      const landing = jumping.current;
+      const section = (landing ? fileSections(pane).find((item) => item.dataset.path === landing) : null) ?? sectionOf(position()) ?? currentSection(pane);
       const file = files?.find((item) => item.path === section?.dataset.path);
       if (!section || !file) return;
       const next = stepFile(pane, 1, section);
-      toggleViewed(file, !isViewed(file));
-      cursor.current = next ?? section;
-      setFocused((next ?? section).dataset.path ?? null);
-      if (next) requestAnimationFrame(() => scrollToElement(pane, next, 0));
+      if (!markViewed(file, !isViewed(file))) {
+        cursor.current = next ?? section;
+        setFocused((next ?? section).dataset.path ?? null);
+        if (next) {
+          const path = next.dataset.path ?? null;
+          jumping.current = path;
+          requestAnimationFrame(() => {
+            scrollToElement(pane, next, 0);
+            if (jumping.current === path) jumping.current = null;
+          });
+        }
+      }
     } else return;
     event.preventDefault();
     event.stopPropagation();
@@ -974,7 +1011,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
                     comparison={comparison}
                     focused={focused === file.path}
                     expandTick={expandRequest?.path === file.path ? expandRequest.tick : 0}
-                    onViewed={toggleViewed}
+                    onViewed={markViewed}
                     onThreadAdded={addThread}
                     onThreadUpdated={updateThread}
                     reviewing={pending.length > 0}

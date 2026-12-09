@@ -2,7 +2,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['n / p', 'Next / previous file'],
   ['j / k', 'Next / previous change'],
   ['u', 'Next unresolved conversation'],
-  ['v', 'Toggle viewed on the current file and go to the next one'],
+  ['v', 'Toggle viewed on the current file; marking it goes to the next unviewed one'],
   ['Ctrl+F', 'Find in this pull request'],
   ['Escape', 'Close this panel or the search'],
 ];
