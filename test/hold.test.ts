@@ -8,8 +8,10 @@ let listeners: Map<string, () => void>;
 function scene(targetY: number, margin = 8, waiting = false) {
   const pane = {
     scrollTop: 0,
+    scrollHeight: 100_000,
+    clientHeight: 800,
     scrollTo({ top }: { top: number }) {
-      this.scrollTop = Math.max(0, top);
+      this.scrollTop = Math.max(0, Math.min(top, this.scrollHeight - this.clientHeight));
     },
     getBoundingClientRect: () => ({ top: 0 }),
   };
@@ -74,6 +76,19 @@ describe('holding the scroll on a target', () => {
     frame();
     expect(offset()).toBe(0);
     expect(frames).toHaveLength(1);
+  });
+
+  it('keeps holding when the pane gets shorter and the browser pulls the scroll back', () => {
+    const { pane, target } = scene(1000);
+    frame();
+    pane.scrollHeight = 1500;
+    pane.scrollTop = 700;
+    target.y = 1000;
+    frame();
+    expect(frames).toHaveLength(1);
+    pane.scrollHeight = 100_000;
+    frame();
+    expect(pane.scrollTop).toBe(992);
   });
 
   it('lets go on the wheel', () => {

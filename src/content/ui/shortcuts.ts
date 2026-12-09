@@ -58,7 +58,7 @@ export function holdScroll(pane: HTMLElement, locate: () => HoldTarget | null): 
   const start = performance.now();
   let moved = start;
   let frame = 0;
-  let last: { element: HTMLElement; top: number; offset: number } | null = null;
+  let last: { element: HTMLElement; top: number; offset: number; height: number } | null = null;
   const release = () => {
     cancelAnimationFrame(frame);
     for (const type of HOLD_RELEASE) document.removeEventListener(type, release, true);
@@ -70,14 +70,15 @@ export function holdScroll(pane: HTMLElement, locate: () => HoldTarget | null): 
     if (target?.element.isConnected) {
       const before = pane.scrollTop;
       const offset = offsetIn(pane, target.element) - target.margin;
-      if (last?.element === target.element && scrolledByUser(before - last.top, offset - last.offset)) {
+      const clamped = !!last && pane.scrollHeight < last.height && before >= pane.scrollHeight - pane.clientHeight - 1;
+      if (last?.element === target.element && !clamped && scrolledByUser(before - last.top, offset - last.offset)) {
         release();
         return;
       }
       if (Math.abs(offset) > 1) pane.scrollTo({ top: before + offset });
       const scrolled = pane.scrollTop - before;
       if (Math.abs(scrolled) > 1 || target.waiting) moved = now;
-      last = { element: target.element, top: pane.scrollTop, offset: offset - scrolled };
+      last = { element: target.element, top: pane.scrollTop, offset: offset - scrolled, height: pane.scrollHeight };
     } else last = null;
     if (now - moved > HOLD_SETTLED_MS || now - start > HOLD_MAX_MS) release();
     else frame = requestAnimationFrame(tick);
