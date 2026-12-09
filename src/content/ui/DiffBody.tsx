@@ -619,7 +619,7 @@ function DiffBodyImpl(p: DiffBodyProps) {
   const signatures = new Array<string>(chunks.length).fill('');
   const mark = (index: number, text: string) => {
     const c = chunkOf.get(index);
-    if (c !== undefined) signatures[c] += text;
+    if (c !== undefined) signatures[c] += `${index}${text}`;
   };
   if (p.showThreads) for (const [index, threads] of placement.byIndex) mark(index, `t${threads.map((t) => `${t.id}.${t.status}.${t.comments.length}`).join(',')};`);
   for (const [index, list] of commentRanges) mark(index, `r${index}:${list.join(',')};`);
