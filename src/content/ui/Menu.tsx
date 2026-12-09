@@ -68,7 +68,9 @@ export function Menu({ label, icon, title, active, align = 'left', wide, buttonC
       if (!event.composedPath().includes(host)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setOpen(false);
     };
     if (root !== document) root.addEventListener('pointerdown', onInside, true);
     document.addEventListener('pointerdown', onOutside, true);

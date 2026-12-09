@@ -67,6 +67,15 @@ const MAX_FILES = 3000;
 export interface LinkedLines extends LineSpan {
   path: string;
   scroll: number;
+  copied?: boolean;
+}
+
+function escapeClearsHighlight(pane: HTMLElement, event: KeyboardEvent, target: EventTarget | null): boolean {
+  const root = pane.getRootNode();
+  const scope = root instanceof ShadowRoot ? root : document;
+  if (event.defaultPrevented || scope.querySelector('.menu > .popover')) return false;
+  const host = root instanceof ShadowRoot ? root.host : pane;
+  return event.composedPath().includes(host) || target === document.body || target === document.documentElement;
 }
 
 export interface BuildState {
@@ -486,13 +495,13 @@ export function App({ route, session, theme, onExit }: AppProps) {
     (file: FileChange, span: LineSpan) => {
       if (!comparison) return;
       const current = linkedNow.current;
-      if (current?.path === file.path && current.side === span.side && current.start === span.start && current.end === span.end) {
+      if (current?.copied && current.path === file.path && current.side === span.side && current.start === span.start && current.end === span.end) {
         setLinked(null);
         return;
       }
-      setLinked({ path: file.path, ...span, scroll: 0 });
+      setLinked({ path: file.path, ...span, scroll: 0, copied: true });
       navigator.clipboard.writeText(lineLink(route, comparison, file.path, span)).then(
-        () => showToast(`Link to ${spanLabel(span)} copied. Click the line number again or press Esc to clear the highlight.`),
+        () => showToast(`Link to ${spanLabel(span)} copied. ${span.start === span.end ? 'Click the line number again or press Esc' : 'Press Esc'} to clear the highlight.`),
         (e) => setNotice(`Could not copy the link: ${errorMessage(e)}`),
       );
     },
@@ -755,7 +764,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     if (!pane || !event.isTrusted || event.ctrlKey || event.metaKey || event.altKey || isEditable(target)) return;
     const key = event.key;
     if (key === 'Escape' && showShortcuts) setShowShortcuts(false);
-    else if (key === 'Escape' && linked) setLinked(null);
+    else if (key === 'Escape' && linked && escapeClearsHighlight(pane, event, target)) setLinked(null);
     else if (key === 'n' || key === 'p') {
       const section = stepFile(pane, key === 'n' ? 1 : -1, position());
       if (section) moveTo(section, 0);
