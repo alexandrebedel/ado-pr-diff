@@ -324,14 +324,13 @@ function PostedThread(props: ThreadViewProps) {
   return (
     <div ref={box} class="thread" data-status={thread.status} data-thread={thread.id}>
       <div class="thread-bar">
-        <Menu label={LABELS[thread.status]} title="Change the conversation status" buttonClass="ghost state">
+        <Menu label={LABELS[thread.status]} title="Change the conversation status" buttonClass="ghost state" layer>
           {(close) =>
             CHOICES.map((choice) => (
               <button
                 key={choice}
                 class="menu-item"
-                role="menuitemradio"
-                aria-checked={current === choice}
+                aria-pressed={current === choice}
                 disabled={busy}
                 onClick={(event) => {
                   if (!event.isTrusted) return;
@@ -347,7 +346,7 @@ function PostedThread(props: ThreadViewProps) {
         </Menu>
         <span class="thread-tools">
           <CopyLink link={props.link} />
-          <Menu icon="tasklist" title="Create a work item from this conversation" buttonClass="ghost tool" align="right">
+          <Menu icon="tasklist" title="Create a work item from this conversation" buttonClass="ghost tool" align="right" layer>
             {(close) => (
               <WorkItemTypes
                 load={props.onWorkItemTypes}

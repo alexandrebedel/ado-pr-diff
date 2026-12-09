@@ -276,6 +276,13 @@
   width: 400px;
 }
 
+.popover.layer {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  color: var(--fg);
+}
+
 .menu-item.update {
   align-items: flex-start;
 }
