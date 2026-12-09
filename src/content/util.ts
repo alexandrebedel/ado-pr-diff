@@ -50,7 +50,7 @@ let dateFormat: Intl.DateTimeFormat | null = null;
 export function formatDate(iso: string): string {
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return '';
-  dateFormat ??= new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' });
+  dateFormat ??= new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' });
   return dateFormat.format(time);
 }
 
