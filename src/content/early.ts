@@ -4,7 +4,8 @@ const EARLY_STYLE_ID = 'ado-pr-diff-early';
 
 export const NATIVE_SPLITTER = '.repos-changes-explorer-splitter';
 export const NATIVE_TOOLBAR = '.repos-compare-toolbar';
-const NATIVE_NEW_CHANGES = '.bolt-messagecard:has(#view-latest)';
+const NATIVE_NEW_CHANGES_BUTTON = '__bolt-view-latest';
+const NATIVE_NEW_CHANGES = `.bolt-messagecard:has(#${NATIVE_NEW_CHANGES_BUTTON})`;
 
 export function installEarlyStyle() {
   if (document.getElementById(EARLY_STYLE_ID)) return;
@@ -25,4 +26,15 @@ export function setMode(on: boolean) {
 export function setView(on: boolean) {
   if (on) document.documentElement.setAttribute(VIEW_ATTRIBUTE, '');
   else document.documentElement.removeAttribute(VIEW_ATTRIBUTE);
+}
+
+export function watchNativeNewChanges(onShown: () => void): () => void {
+  let shown = document.getElementById(NATIVE_NEW_CHANGES_BUTTON) !== null;
+  const observer = new MutationObserver(() => {
+    const now = document.getElementById(NATIVE_NEW_CHANGES_BUTTON) !== null;
+    if (now && !shown) onShown();
+    shown = now;
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  return () => observer.disconnect();
 }

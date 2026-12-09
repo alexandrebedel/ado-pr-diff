@@ -4,6 +4,7 @@ import { MAX_PREFETCH_FILES, pullRequestState, viewedKey } from '../ado/api';
 import { routeKey } from '../ado/route';
 import type { Session } from '../ado/session';
 import { diskCache, maintainDiskCache } from '../cache';
+import { watchNativeNewChanges } from '../early';
 import { buildTree } from '../model/tree';
 import { viewedJump } from '../model/viewed';
 import type {
@@ -678,8 +679,8 @@ export function App({ route, session, theme, onExit }: AppProps) {
     if (!pr?.active) return;
     let alive = true;
     let last = Date.now();
-    const check = () => {
-      if (document.visibilityState !== 'visible' || Date.now() - last < UPDATE_GAP_MS) return;
+    const check = (now = false) => {
+      if (!now && (document.visibilityState !== 'visible' || Date.now() - last < UPDATE_GAP_MS)) return;
       last = Date.now();
       client.iterations().then(
         (list) => {
@@ -689,14 +690,17 @@ export function App({ route, session, theme, onExit }: AppProps) {
         () => undefined,
       );
     };
-    const timer = window.setInterval(check, UPDATE_CHECK_MS);
-    document.addEventListener('visibilitychange', check);
-    window.addEventListener('focus', check);
+    const poll = () => check();
+    const timer = window.setInterval(poll, UPDATE_CHECK_MS);
+    const unwatch = watchNativeNewChanges(() => check(true));
+    document.addEventListener('visibilitychange', poll);
+    window.addEventListener('focus', poll);
     return () => {
       alive = false;
+      unwatch();
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', check);
-      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', poll);
+      window.removeEventListener('focus', poll);
     };
   }, [pr, client]);
 
