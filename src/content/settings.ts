@@ -9,6 +9,7 @@ export interface Settings {
   iconStyle: IconStyle;
   showComments: boolean;
   hideViewed: boolean;
+  commentedOnly: boolean;
   hiddenExtensions: string[];
   cache: boolean;
   cacheDays: number;
@@ -28,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   iconStyle: 'material',
   showComments: true,
   hideViewed: false,
+  commentedOnly: false,
   hiddenExtensions: [],
   cache: false,
   cacheDays: 14,

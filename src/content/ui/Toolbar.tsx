@@ -23,6 +23,7 @@ interface ToolbarProps {
   prKey: string;
   extensions: ExtensionCount[];
   viewedCount: number;
+  commentedCount: number;
   fileCount: number;
   added: number;
   deleted: number;
@@ -60,7 +61,7 @@ export function Toolbar(p: ToolbarProps) {
         <Icon name="sidebar" />
       </button>
       <UpdatesMenu iterations={p.iterations} comparison={p.comparison} onComparison={p.onComparison} />
-      <Menu label="File filter" active={hidden.size > 0 || p.settings.hideViewed}>
+      <Menu label="File filter" active={hidden.size > 0 || p.settings.hideViewed || p.settings.commentedOnly}>
         <p class="menu-title">File extensions</p>
         {p.extensions.map(({ extension, count, viewed }) => (
           <label class="menu-item" key={extension}>
@@ -82,6 +83,11 @@ export function Toolbar(p: ToolbarProps) {
           <input type="checkbox" checked={p.settings.hideViewed} onChange={(e) => p.onSettings({ hideViewed: e.currentTarget.checked })} />
           Hide viewed files
           <span class="menu-count">{p.viewedCount}</span>
+        </label>
+        <label class="menu-item">
+          <input type="checkbox" checked={p.settings.commentedOnly} onChange={(e) => p.onSettings({ commentedOnly: e.currentTarget.checked })} />
+          Only files with comments
+          <span class="menu-count">{p.commentedCount}</span>
         </label>
       </Menu>
       <Menu label="Conversations" active={!p.settings.showComments}>

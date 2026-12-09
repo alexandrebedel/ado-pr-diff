@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { hiddenViewedCount, shownFiles, type FileRules } from '../src/content/model/filters';
+
+type File = { path: string };
+
+const all: File[] = ['a', 'b', 'c', 'd', 'e'].map((path) => ({ path }));
+const paths = (files: File[]) => files.map((file) => file.path);
+
+const rules = (patch: Partial<FileRules<File>> & { viewed?: string[] } = {}): FileRules<File> => {
+  const viewed = new Set(patch.viewed ?? []);
+  return {
+    hideViewed: false,
+    commentedOnly: false,
+    isViewed: (file) => viewed.has(file.path),
+    commented: new Set(['b', 'd']),
+    ...patch,
+  };
+};
+
+describe('file filters', () => {
+  it('shows every matching file when no rule is on', () => {
+    expect(paths(shownFiles(all, all, rules(), null))).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('keeps only the files with comments', () => {
+    expect(paths(shownFiles(all, all, rules({ commentedOnly: true }), null))).toEqual(['b', 'd']);
+  });
+
+  it('combines the comments rule with hidden viewed files', () => {
+    expect(paths(shownFiles(all, all, rules({ commentedOnly: true, hideViewed: true, viewed: ['b'] }), null))).toEqual(['d']);
+  });
+
+  it('stays within the files matching the other filters', () => {
+    const matching = all.filter((file) => file.path !== 'd');
+    expect(paths(shownFiles(all, matching, rules({ commentedOnly: true }), null))).toEqual(['b']);
+  });
+
+  it('keeps the forced file in its place even without comments', () => {
+    expect(paths(shownFiles(all, all, rules({ commentedOnly: true }), 'c'))).toEqual(['b', 'c', 'd']);
+  });
+
+  it('shows nothing until the comments are known', () => {
+    expect(shownFiles(all, all, rules({ commentedOnly: true, commented: new Set() }), null)).toEqual([]);
+  });
+
+  it('counts the viewed files the comments rule would show', () => {
+    const both = rules({ commentedOnly: true, hideViewed: true, viewed: ['a', 'b', 'd'] });
+    expect(hiddenViewedCount(all, both, null)).toBe(2);
+    expect(hiddenViewedCount(all, both, 'b')).toBe(1);
+    expect(hiddenViewedCount(all, rules({ hideViewed: true, viewed: ['a', 'b'] }), null)).toBe(2);
+    expect(hiddenViewedCount(all, rules({ viewed: ['a'] }), null)).toBe(0);
+  });
+});

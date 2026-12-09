@@ -22,6 +22,7 @@
 - Filter files by name.
 - Filter by extension, with a count for each one.
 - Hide the files you've already viewed.
+- Show only the files with comments, drafts included.
 - Resize it by dragging the divider. Double-click the divider to go back to the default width.
 - Icons in color ([Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)) or minimal (GitHub style).
 - Clicking a file expands it, even if it's marked as viewed, and outlines it in blue.

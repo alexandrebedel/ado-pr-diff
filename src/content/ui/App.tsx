@@ -5,6 +5,7 @@ import { routeKey } from '../ado/route';
 import type { Session } from '../ado/session';
 import { diskCache, maintainDiskCache } from '../cache';
 import { watchNativeNewChanges } from '../early';
+import { hiddenViewedCount, shownFiles } from '../model/filters';
 import { buildTree } from '../model/tree';
 import { viewedJump } from '../model/viewed';
 import type {
@@ -156,6 +157,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const [files, setFiles] = useState<FileChange[] | null>(null);
   const [stats, setStats] = useState<Map<string, DiffStat>>(() => new Map());
   const [threads, setThreads] = useState<Thread[]>([]);
+  const [threadsState, setThreadsState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [names, setNames] = useState<Record<string, string>>({});
   const namesRef = useRef(names);
   const [viewed, setViewed] = useState<ReadonlySet<string>>(() => new Set());
@@ -229,7 +231,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const changeSettings = useCallback(
     (patch: Partial<Settings>) => {
       if (patch.cache !== undefined) diskCache.setSetting(patch.cache);
-      if (patch.hiddenExtensions !== undefined || patch.hideViewed !== undefined) setForcedPath(null);
+      if (patch.hiddenExtensions !== undefined || patch.hideViewed !== undefined || patch.commentedOnly !== undefined) setForcedPath(null);
       const saved = updateSettings(patch);
       if (patch.cache === false) void saved.then(() => diskCache.clear());
     },
@@ -267,6 +269,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     setFiles(null);
     setStats(new Map());
     setThreads([]);
+    setThreadsState('loading');
     setError(null);
     Promise.all([session.changes(comparison), session.viewed(pr).catch(() => new Set<string>())])
       .then(([list, seen]) => {
@@ -282,10 +285,14 @@ export function App({ route, session, theme, onExit }: AppProps) {
     session
       .threads(comparison)
       .then((list) => {
-        if (alive) setThreads(list);
+        if (!alive) return;
+        setThreads(list);
+        setThreadsState('ready');
       })
       .catch((e) => {
-        if (alive) setNotice(`Could not load comments: ${errorMessage(e)}`);
+        if (!alive) return;
+        setNotice(`Could not load comments: ${errorMessage(e)}`);
+        setThreadsState('failed');
       });
     return () => {
       alive = false;
@@ -373,41 +380,6 @@ export function App({ route, session, theme, onExit }: AppProps) {
 
   const isViewed = useCallback((file: FileChange) => viewed.has(viewedKey(file)), [viewed]);
 
-  const matchingFiles = useMemo(() => {
-    if (!files) return [];
-    const needle = query.trim().toLowerCase();
-    const hidden = new Set(settings.hiddenExtensions);
-    return files.filter((file) => (!needle || file.path.toLowerCase().includes(needle)) && !hidden.has(extensionOf(file.path)));
-  }, [files, query, settings.hiddenExtensions]);
-
-  const visibleFiles = useMemo(() => {
-    const shown = settings.hideViewed ? matchingFiles.filter((file) => !isViewed(file)) : matchingFiles;
-    if (!files || !forcedPath || shown.some((file) => file.path === forcedPath)) return shown;
-    const kept = new Set(shown);
-    return files.filter((file) => file.path === forcedPath || kept.has(file));
-  }, [files, matchingFiles, settings.hideViewed, isViewed, forcedPath]);
-  const hiddenViewed = settings.hideViewed ? matchingFiles.filter((file) => isViewed(file) && file.path !== forcedPath).length : 0;
-
-  const visiblePaths = useMemo(() => new Set(visibleFiles.map((file) => file.path)), [visibleFiles]);
-  const tree = useMemo(() => buildTree(visibleFiles), [visibleFiles]);
-  const extensions = useMemo(() => {
-    const counts = new Map<string, ExtensionCount>();
-    for (const file of files ?? []) {
-      const extension = extensionOf(file.path);
-      const entry = counts.get(extension) ?? { extension, count: 0, viewed: 0 };
-      entry.count++;
-      if (isViewed(file)) entry.viewed++;
-      counts.set(extension, entry);
-    }
-    return [...counts.values()].sort((a, b) => a.extension.localeCompare(b.extension));
-  }, [files, isViewed]);
-
-  const filtered = !!files && visibleFiles.length < files.length;
-  const clearFilters = () => {
-    setQuery('');
-    updateSettings({ hiddenExtensions: [], hideViewed: false });
-  };
-
   const pendingThreads = useMemo(
     () =>
       pending.flatMap((item, index) =>
@@ -432,6 +404,41 @@ export function App({ route, session, theme, onExit }: AppProps) {
   }, [threads, pendingThreads]);
 
   const commented = useMemo(() => new Set(threadsByPath.keys()), [threadsByPath]);
+
+  const matchingFiles = useMemo(() => {
+    if (!files) return [];
+    const needle = query.trim().toLowerCase();
+    const hidden = new Set(settings.hiddenExtensions);
+    return files.filter((file) => (!needle || file.path.toLowerCase().includes(needle)) && !hidden.has(extensionOf(file.path)));
+  }, [files, query, settings.hiddenExtensions]);
+
+  const fileRules = useMemo(
+    () => ({ hideViewed: settings.hideViewed, commentedOnly: settings.commentedOnly, isViewed, commented }),
+    [settings.hideViewed, settings.commentedOnly, isViewed, commented],
+  );
+  const visibleFiles = useMemo(() => shownFiles(files ?? [], matchingFiles, fileRules, forcedPath), [files, matchingFiles, fileRules, forcedPath]);
+  const hiddenViewed = hiddenViewedCount(matchingFiles, fileRules, forcedPath);
+  const commentedCount = useMemo(() => (files ?? []).filter((file) => commented.has(file.path)).length, [files, commented]);
+
+  const visiblePaths = useMemo(() => new Set(visibleFiles.map((file) => file.path)), [visibleFiles]);
+  const tree = useMemo(() => buildTree(visibleFiles), [visibleFiles]);
+  const extensions = useMemo(() => {
+    const counts = new Map<string, ExtensionCount>();
+    for (const file of files ?? []) {
+      const extension = extensionOf(file.path);
+      const entry = counts.get(extension) ?? { extension, count: 0, viewed: 0 };
+      entry.count++;
+      if (isViewed(file)) entry.viewed++;
+      counts.set(extension, entry);
+    }
+    return [...counts.values()].sort((a, b) => a.extension.localeCompare(b.extension));
+  }, [files, isViewed]);
+
+  const filtered = !!files && visibleFiles.length < files.length;
+  const clearFilters = () => {
+    setQuery('');
+    updateSettings({ hiddenExtensions: [], hideViewed: false, commentedOnly: false });
+  };
 
   const totals = useMemo(() => {
     let added = 0;
@@ -1080,6 +1087,21 @@ export function App({ route, session, theme, onExit }: AppProps) {
                         Show viewed files
                       </button>
                     </>
+                  ) : settings.commentedOnly && matchingFiles.length > 0 ? (
+                    threadsState === 'loading' ? (
+                      'Loading comments…'
+                    ) : (
+                      <>
+                        <span>
+                          {threadsState === 'failed'
+                            ? 'The comments could not be loaded, so the files with comments cannot be shown.'
+                            : 'None of the files matching your filters has comments.'}
+                        </span>
+                        <button class="link" onClick={() => updateSettings({ commentedOnly: false })}>
+                          Show all files
+                        </button>
+                      </>
+                    )
                   ) : (
                     'No changed files match the current filters.'
                   )}
@@ -1103,6 +1125,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
         prKey={prKey}
         extensions={extensions}
         viewedCount={viewedCount}
+        commentedCount={commentedCount}
         fileCount={files?.length ?? 0}
         added={totals.added}
         partial={totals.partial}
