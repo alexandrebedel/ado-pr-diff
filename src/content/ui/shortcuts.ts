@@ -4,7 +4,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['u', 'Next unresolved conversation'],
   ['v', 'Toggle viewed on the current file; marking it goes to the next unviewed one'],
   ['Ctrl+F', 'Find in this pull request'],
-  ['Escape', 'Close this panel or the search'],
+  ['Escape', 'Close this panel or the search, or clear the line highlight'],
 ];
 
 export const MARGIN = 96;

@@ -34,7 +34,7 @@
 
 ## Links to lines
 
-- Click a line number to copy a link to it, <kbd>Shift</kbd>+click for a range. The line gets highlighted.
+- Click a line number to copy a link to it, <kbd>Shift</kbd>+click for a range. The line gets highlighted: click the line number again or press <kbd>Esc</kbd> to clear it.
 - The link pins the compared updates. Opening it expands and highlights the lines, even in a file hidden by your filters.
 - Without the extension, the same link opens the file in the native Azure DevOps view, on the same updates.
 
@@ -94,6 +94,6 @@ They work outside text fields. The gear menu lists them too.
 | <kbd>u</kbd> | Next unresolved thread |
 | <kbd>v</kbd> | Toggle viewed on the file; marking it goes to the next unviewed one |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search the pull request (twice for the browser's search) |
-| <kbd>Esc</kbd> | Close |
+| <kbd>Esc</kbd> | Close, or clear the line highlight |
 
 <kbd>?</kbd> is left to Azure DevOps, which uses it for its own shortcuts.

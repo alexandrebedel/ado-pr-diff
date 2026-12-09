@@ -61,7 +61,7 @@ const NO_ISSUES: BuildIssue[] = [];
 const BUILD_REFRESH_MS = 60_000;
 const UPDATE_CHECK_MS = 60_000;
 const UPDATE_GAP_MS = 30_000;
-const TOAST_MS = 2500;
+const TOAST_MS = 4000;
 const MAX_FILES = 3000;
 
 export interface LinkedLines extends LineSpan {
@@ -480,12 +480,19 @@ export function App({ route, session, theme, onExit }: AppProps) {
     requestAnimationFrame(() => scrollToFile(path, route.discussion, !route.line));
   }, [files, pane, scrollToFile, ensureMounted, route]);
 
+  const linkedNow = useRef(linked);
+  linkedNow.current = linked;
   const copyLink = useCallback(
     (file: FileChange, span: LineSpan) => {
       if (!comparison) return;
+      const current = linkedNow.current;
+      if (current?.path === file.path && current.side === span.side && current.start === span.start && current.end === span.end) {
+        setLinked(null);
+        return;
+      }
       setLinked({ path: file.path, ...span, scroll: 0 });
       navigator.clipboard.writeText(lineLink(route, comparison, file.path, span)).then(
-        () => showToast(`Link to ${spanLabel(span)} copied.`),
+        () => showToast(`Link to ${spanLabel(span)} copied. Click the line number again or press Esc to clear the highlight.`),
         (e) => setNotice(`Could not copy the link: ${errorMessage(e)}`),
       );
     },
@@ -748,6 +755,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     if (!pane || !event.isTrusted || event.ctrlKey || event.metaKey || event.altKey || isEditable(target)) return;
     const key = event.key;
     if (key === 'Escape' && showShortcuts) setShowShortcuts(false);
+    else if (key === 'Escape' && linked) setLinked(null);
     else if (key === 'n' || key === 'p') {
       const section = stepFile(pane, key === 'n' ? 1 : -1, position());
       if (section) moveTo(section, 0);
