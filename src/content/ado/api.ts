@@ -19,6 +19,7 @@ import type {
 } from '../model/types';
 import { diskCache } from '../cache';
 import { imageSize } from '../model/images';
+import { creatableTypes, type RawWorkItemType, type RawWorkItemTypeCategory, type WorkItemType } from '../model/workItems';
 import { limiter } from '../util';
 import { routeKey } from './route';
 import { unzip } from './zip';
@@ -426,6 +427,7 @@ export class AdoClient {
   private readonly mergeSources = new Map<string, Promise<string | null>>();
   private readonly versions = new Map<string, Promise<string[] | null>>();
   private readonly sizes = new Map<string, Promise<number | null>>();
+  private types: Promise<WorkItemType[]> | null = null;
   private running = 0;
   private background = false;
 
@@ -898,6 +900,21 @@ export class AdoClient {
 
   async setStatus(threadId: number, status: ThreadStatus): Promise<void> {
     await call(`${this.pr}/threads/${threadId}?api-version=7.1`, { method: 'PATCH', body: JSON.stringify({ status }) });
+  }
+
+  workItemTypes(): Promise<WorkItemType[]> {
+    if (!this.types) {
+      const wit = `/${this.route.org}/${this.route.project}/_apis/wit`;
+      const loading = Promise.all([
+        json<{ value: RawWorkItemType[] }>(`${wit}/workitemtypes?api-version=7.1`),
+        json<{ value: RawWorkItemTypeCategory[] }>(`${wit}/workitemtypecategories?api-version=7.1`),
+      ]).then(([types, categories]) => creatableTypes(types.value, categories.value));
+      loading.catch(() => {
+        if (this.types === loading) this.types = null;
+      });
+      this.types = loading;
+    }
+    return this.types;
   }
 
   private async visit(pr: PullRequest, extra: Record<string, unknown> = {}): Promise<{ viewedState?: string | null } | null> {

@@ -9,6 +9,7 @@ export interface PrRoute {
   path: string | null;
   comparison: Comparison | null;
   line: LineSpan | null;
+  discussion: number | null;
 }
 
 export interface LineSpan {

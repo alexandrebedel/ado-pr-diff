@@ -5,8 +5,10 @@ import type { AdoClient } from '../ado/api';
 import { routeKey } from '../ado/route';
 import { languageFor } from '../model/highlight';
 import { isImage } from '../model/images';
+import { threadLink } from '../model/links';
 import { basename, dirname } from '../model/tree';
 import type { BuildIssue, ChangeKind, CommentRange, Comparison, DiffStat, FileChange, LineSpan, PrRoute, PullRequest, Thread, ThreadStatus } from '../model/types';
+import { workItemDraft, workItemUrl } from '../model/workItems';
 import { NEAR, VISIBLE } from '../scheduler';
 import { errorMessage } from '../util';
 import { checkBudget, trackBody, type Body } from './budget';
@@ -41,7 +43,7 @@ interface FileViewProps {
   comparison: Comparison;
   focused: boolean;
   expandTick: number;
-  onViewed(file: FileChange, viewed: boolean): void;
+  onViewed(file: FileChange, viewed: boolean): boolean;
   onThreadAdded(thread: Thread): void;
   onThreadUpdated(id: number, update: (thread: Thread) => Thread): void;
   reviewing: boolean;
@@ -227,6 +229,7 @@ function FileViewImpl(p: FileViewProps) {
     [p.client, p.file, p.comparison, p.onThreadAdded],
   );
 
+  const workItemTypes = useCallback(() => p.client.workItemTypes(), [p.client]);
   const renderThread = useCallback(
     (thread: Thread, context: ThreadContext) => (
       <ErrorBoundary key={thread.id} fallback={() => <p class="note error">Could not display this conversation.</p>}>
@@ -247,6 +250,11 @@ function FileViewImpl(p: FileViewProps) {
             p.onThreadUpdated(thread.id, (current) => ({ ...current, status: value }));
           }}
           me={p.me}
+          link={threadLink(p.route, thread.path, thread.id)}
+          onWorkItemTypes={workItemTypes}
+          onCreateWorkItem={(type, comments) => {
+            window.open(workItemUrl(p.route, type, workItemDraft(p.route, p.pr.title, thread.path, thread.id, comments)), '_blank', 'noopener');
+          }}
           onEdit={async (commentId, content) => {
             const updated = await p.client.editComment(thread.id, commentId, content);
             p.onThreadUpdated(thread.id, (current) => ({
@@ -273,7 +281,7 @@ function FileViewImpl(p: FileViewProps) {
         />
       </ErrorBoundary>
     ),
-    [language, upload, searchPeople, prKey, p.client, p.onThreadUpdated, p.onDiscardPending, p.me],
+    [language, upload, searchPeople, prKey, p.client, p.onThreadUpdated, p.onDiscardPending, p.me, p.route, p.pr.title, workItemTypes],
   );
 
   const copyPath = () => {
@@ -461,7 +469,7 @@ function FileViewImpl(p: FileViewProps) {
                   e.currentTarget.checked = p.viewed;
                   return;
                 }
-                p.onViewed(p.file, e.currentTarget.checked);
+                if (p.onViewed(p.file, e.currentTarget.checked)) e.currentTarget.blur();
               }}
             />
             Viewed

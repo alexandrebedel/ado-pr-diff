@@ -3,18 +3,26 @@ import { getDraft } from '../drafts';
 import { decodeMentions } from '../model/mentions';
 import type { Anchor } from '../model/selection';
 import type { Comment, Person, Thread, ThreadStatus } from '../model/types';
-import { errorMessage, timeAgo } from '../util';
+import type { WorkItemType } from '../model/workItems';
+import { errorMessage, formatDate, timeAgo } from '../util';
 import { useMentionNames } from './context';
 import { Icon } from './icons';
 import { Markdown } from './Markdown';
 import { MarkdownEditor } from './MarkdownEditor';
+import { Menu } from './Menu';
 
 const RESOLVED: ThreadStatus[] = ['fixed', 'wontFix', 'closed', 'byDesign'];
+const CHOICES: ThreadStatus[] = ['active', 'pending', 'fixed', 'wontFix', 'closed', 'byDesign'];
+const COPIED_MS = 1500;
 const REVEAL_EVENT = 'ado-pr-diff-reveal';
 const openThreads = new Map<string, boolean>();
 
 export function revealThread(element: HTMLElement) {
   element.dispatchEvent(new Event(REVEAL_EVENT));
+}
+
+export function findThread(root: ParentNode, id: number): HTMLElement | null {
+  return root.querySelector<HTMLElement>(`.thread[data-thread="${id}"]`);
 }
 const LABELS: Record<ThreadStatus, string> = {
   active: 'Active',
@@ -54,6 +62,9 @@ interface ThreadViewProps {
   onEdit(commentId: number, content: string): Promise<void>;
   onDelete(commentId: number): Promise<void>;
   onLike(commentId: number, liked: boolean): Promise<void>;
+  link: string;
+  onWorkItemTypes(): Promise<WorkItemType[]>;
+  onCreateWorkItem(type: string, comments: Array<{ author: string; text: string }>): void;
 }
 
 function CommentItem({ comment, ...p }: ThreadViewProps & { comment: Comment }) {
@@ -84,7 +95,7 @@ function CommentItem({ comment, ...p }: ThreadViewProps & { comment: Comment }) 
       <div class="cmt-main">
         <p class="who">
           <b>{comment.author}</b>
-          <span class="when" title={comment.date}>
+          <span class="when" title={formatDate(comment.date)}>
             {timeAgo(comment.date)}
           </span>
           <span class="cmt-actions">
@@ -182,6 +193,70 @@ export function ThreadView(props: ThreadViewProps) {
   return <PostedThread {...props} />;
 }
 
+function CopyLink({ link }: { link: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  useEffect(() => {
+    if (state === 'idle') return;
+    const timer = setTimeout(() => setState('idle'), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [state]);
+
+  return (
+    <button
+      class="ghost tool"
+      title={state === 'copied' ? 'Link copied' : state === 'failed' ? 'Could not copy the link' : 'Copy link to this conversation'}
+      aria-label="Copy link to this conversation"
+      onClick={(event) => {
+        if (!event.isTrusted) return;
+        navigator.clipboard.writeText(link).then(
+          () => setState('copied'),
+          () => setState('failed'),
+        );
+      }}
+    >
+      <Icon name={state === 'copied' ? 'check' : 'link'} />
+    </button>
+  );
+}
+
+function WorkItemTypes({ load, onPick }: { load(): Promise<WorkItemType[]>; onPick(type: string): void }) {
+  const [types, setTypes] = useState<WorkItemType[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    load().then(
+      (list) => alive && setTypes(list),
+      (e) => alive && setError(errorMessage(e)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (error) return <p class="menu-hint error">Could not load the work item types: {error}</p>;
+  if (!types) return <p class="menu-hint">Loading…</p>;
+  if (types.length === 0) return <p class="menu-hint">No work item type available.</p>;
+  return (
+    <>
+      <p class="menu-title">New work item</p>
+      {types.map((type) => (
+        <button
+          key={type.name}
+          class="menu-item"
+          onClick={(event) => {
+            if (event.isTrusted) onPick(type.name);
+          }}
+        >
+          <span class="type-mark" style={{ background: type.color || 'var(--muted)' }} />
+          {type.name}
+        </button>
+      ))}
+    </>
+  );
+}
+
 function PostedThread(props: ThreadViewProps) {
   const { thread, anchor, language, draftScope, onUpload, onSearchPeople, onReply, onStatus } = props;
   const resolved = RESOLVED.includes(thread.status);
@@ -221,7 +296,7 @@ function PostedThread(props: ThreadViewProps) {
 
   if (!open) {
     return (
-      <div ref={box} class="thread folded" data-status={thread.status}>
+      <div ref={box} class="thread folded" data-status={thread.status} data-thread={thread.id}>
         <button ref={toggle} class="fold-bar" aria-expanded={false} onClick={() => show(true)}>
           <Icon name="comment" />
           <span>
@@ -233,25 +308,62 @@ function PostedThread(props: ThreadViewProps) {
     );
   }
 
-  const toggleStatus = async () => {
+  const changeStatus = async (status: ThreadStatus) => {
     setBusy(true);
     setError(null);
     try {
-      await onStatus(resolved ? 'active' : 'fixed');
+      await onStatus(status);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
   };
+  const current = thread.status === 'unknown' ? 'active' : thread.status;
 
   return (
-    <div ref={box} class="thread" data-status={thread.status}>
+    <div ref={box} class="thread" data-status={thread.status} data-thread={thread.id}>
       <div class="thread-bar">
-        <span class="state">{LABELS[thread.status]}</span>
-        <button ref={toggle} class="link" aria-expanded={true} onClick={() => show(false)}>
-          Hide
-        </button>
+        <Menu label={LABELS[thread.status]} title="Change the conversation status" buttonClass="ghost state" layer>
+          {(close) =>
+            CHOICES.map((choice) => (
+              <button
+                key={choice}
+                class="menu-item"
+                aria-pressed={current === choice}
+                disabled={busy}
+                onClick={(event) => {
+                  if (!event.isTrusted) return;
+                  close();
+                  if (choice !== current) void changeStatus(choice);
+                }}
+              >
+                <span class="menu-check">{current === choice && <Icon name="check" />}</span>
+                {LABELS[choice]}
+              </button>
+            ))
+          }
+        </Menu>
+        <span class="thread-tools">
+          <CopyLink link={props.link} />
+          <Menu icon="tasklist" title="Create a work item from this conversation" buttonClass="ghost tool" align="right" layer>
+            {(close) => (
+              <WorkItemTypes
+                load={props.onWorkItemTypes}
+                onPick={(type) => {
+                  close();
+                  props.onCreateWorkItem(
+                    type,
+                    thread.comments.map((comment) => ({ author: comment.author, text: decodeMentions(comment.content, names).text })),
+                  );
+                }}
+              />
+            )}
+          </Menu>
+          <button ref={toggle} class="link" aria-expanded={true} onClick={() => show(false)}>
+            Hide
+          </button>
+        </span>
       </div>
       {thread.comments.map((comment) => (
         <CommentItem key={comment.id} {...props} comment={comment} />
@@ -289,7 +401,7 @@ function PostedThread(props: ThreadViewProps) {
           class="btn"
           disabled={busy}
           onClick={(event) => {
-            if (event.isTrusted) void toggleStatus();
+            if (event.isTrusted) void changeStatus(resolved ? 'active' : 'fixed');
           }}
         >
           {resolved ? 'Reactivate conversation' : 'Resolve conversation'}

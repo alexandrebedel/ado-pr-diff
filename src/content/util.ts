@@ -45,6 +45,15 @@ export function timeAgo(iso: string, now = Date.now()): string {
   return 'just now';
 }
 
+let dateFormat: Intl.DateTimeFormat | null = null;
+
+export function formatDate(iso: string): string {
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return '';
+  dateFormat ??= new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' });
+  return dateFormat.format(time);
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;

@@ -74,5 +74,7 @@ export function watchPending(pr: string, onChange: () => void): () => void {
     if (area === 'local' && Object.keys(changes).some((key) => key.startsWith(prefix))) onChange();
   };
   chrome.storage.onChanged.addListener(listener);
-  return () => chrome.storage.onChanged.removeListener(listener);
+  return () => {
+    if (chrome.runtime?.id) chrome.storage.onChanged.removeListener(listener);
+  };
 }

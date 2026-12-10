@@ -4,7 +4,10 @@ import { MAX_PREFETCH_FILES, pullRequestState, viewedKey } from '../ado/api';
 import { routeKey } from '../ado/route';
 import type { Session } from '../ado/session';
 import { diskCache, maintainDiskCache } from '../cache';
+import { watchNativeNewChanges } from '../early';
+import { hiddenViewedCount, shownFiles } from '../model/filters';
 import { buildTree } from '../model/tree';
+import { viewedJump } from '../model/viewed';
 import type {
   BuildIssue,
   BuildReport,
@@ -38,6 +41,7 @@ import { FindBar } from './FindBar';
 import {
   currentSection,
   fileSections,
+  holdScroll,
   isEditable,
   MARGIN,
   nextUnresolved,
@@ -50,7 +54,7 @@ import {
 } from './shortcuts';
 import { modelFor, statsFor } from './prepare';
 import { clampWidth, Resizer } from './Resizer';
-import { revealThread } from './ThreadView';
+import { findThread, revealThread } from './ThreadView';
 import { Toolbar, type ExtensionCount } from './Toolbar';
 
 const NO_THREADS: Thread[] = [];
@@ -58,12 +62,21 @@ const NO_ISSUES: BuildIssue[] = [];
 const BUILD_REFRESH_MS = 60_000;
 const UPDATE_CHECK_MS = 60_000;
 const UPDATE_GAP_MS = 30_000;
-const TOAST_MS = 2500;
+const TOAST_MS = 4000;
 const MAX_FILES = 3000;
 
 export interface LinkedLines extends LineSpan {
   path: string;
   scroll: number;
+  copied?: boolean;
+}
+
+function escapeClearsHighlight(pane: HTMLElement, event: KeyboardEvent, target: EventTarget | null): boolean {
+  const root = pane.getRootNode();
+  const scope = root instanceof ShadowRoot ? root : document;
+  if (event.defaultPrevented || scope.querySelector('.menu > .popover')) return false;
+  const host = root instanceof ShadowRoot ? root.host : pane;
+  return event.composedPath().includes(host) || target === document.body || target === document.documentElement;
 }
 
 export interface BuildState {
@@ -144,6 +157,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const [files, setFiles] = useState<FileChange[] | null>(null);
   const [stats, setStats] = useState<Map<string, DiffStat>>(() => new Map());
   const [threads, setThreads] = useState<Thread[]>([]);
+  const [threadsState, setThreadsState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [names, setNames] = useState<Record<string, string>>({});
   const namesRef = useRef(names);
   const [viewed, setViewed] = useState<ReadonlySet<string>>(() => new Set());
@@ -165,14 +179,15 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const cursor = useRef<HTMLElement | null>(null);
-  const [expandRequest, setExpandRequest] = useState<{ path: string; tick: number } | null>(null);
+  const jumping = useRef<string | null>(null);
+  const [expandRequest, setExpandRequest] = useState<{ path: string; tick: number } | null>(() => (route.path ? { path: route.path, tick: 1 } : null));
   const [treeWidth, setTreeWidth] = useState(DEFAULT_SETTINGS.treeWidth);
   const [mounting, setMounting] = useState<{ files: FileChange[] | null; count: number }>({ files: null, count: FIRST_FILES });
   const pendingPath = useRef<string | null>(route.path);
   const previousThreads = useRef(new Map<string, Thread[]>());
   const mountCount = mounting.files === files ? mounting.count : FIRST_FILES;
   const [linked, setLinked] = useState<LinkedLines | null>(() => (route.path && route.line ? { path: route.path, ...route.line, scroll: 1 } : null));
-  const [forcedPath, setForcedPath] = useState<string | null>(() => (route.path && route.line ? route.path : null));
+  const [forcedPath, setForcedPath] = useState<string | null>(() => route.path);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef(0);
   const [fresh, setFresh] = useState<Iteration[] | null>(null);
@@ -190,6 +205,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const changeComparison = useCallback((next: Comparison) => {
     setLinked(null);
     setForcedPath(null);
+    setExpandRequest(null);
     setComparison(next);
   }, []);
 
@@ -215,7 +231,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const changeSettings = useCallback(
     (patch: Partial<Settings>) => {
       if (patch.cache !== undefined) diskCache.setSetting(patch.cache);
-      if (patch.hiddenExtensions !== undefined || patch.hideViewed !== undefined) setForcedPath(null);
+      if (patch.hiddenExtensions !== undefined || patch.hideViewed !== undefined || patch.commentedOnly !== undefined) setForcedPath(null);
       const saved = updateSettings(patch);
       if (patch.cache === false) void saved.then(() => diskCache.clear());
     },
@@ -253,6 +269,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     setFiles(null);
     setStats(new Map());
     setThreads([]);
+    setThreadsState('loading');
     setError(null);
     Promise.all([session.changes(comparison), session.viewed(pr).catch(() => new Set<string>())])
       .then(([list, seen]) => {
@@ -268,10 +285,14 @@ export function App({ route, session, theme, onExit }: AppProps) {
     session
       .threads(comparison)
       .then((list) => {
-        if (alive) setThreads(list);
+        if (!alive) return;
+        setThreads(list);
+        setThreadsState('ready');
       })
       .catch((e) => {
-        if (alive) setNotice(`Could not load comments: ${errorMessage(e)}`);
+        if (!alive) return;
+        setNotice(`Could not load comments: ${errorMessage(e)}`);
+        setThreadsState('failed');
       });
     return () => {
       alive = false;
@@ -359,41 +380,6 @@ export function App({ route, session, theme, onExit }: AppProps) {
 
   const isViewed = useCallback((file: FileChange) => viewed.has(viewedKey(file)), [viewed]);
 
-  const matchingFiles = useMemo(() => {
-    if (!files) return [];
-    const needle = query.trim().toLowerCase();
-    const hidden = new Set(settings.hiddenExtensions);
-    return files.filter((file) => (!needle || file.path.toLowerCase().includes(needle)) && !hidden.has(extensionOf(file.path)));
-  }, [files, query, settings.hiddenExtensions]);
-
-  const visibleFiles = useMemo(() => {
-    const shown = settings.hideViewed ? matchingFiles.filter((file) => !isViewed(file)) : matchingFiles;
-    if (!files || !forcedPath || shown.some((file) => file.path === forcedPath)) return shown;
-    const kept = new Set(shown);
-    return files.filter((file) => file.path === forcedPath || kept.has(file));
-  }, [files, matchingFiles, settings.hideViewed, isViewed, forcedPath]);
-  const hiddenViewed = settings.hideViewed ? matchingFiles.filter((file) => isViewed(file) && file.path !== forcedPath).length : 0;
-
-  const visiblePaths = useMemo(() => new Set(visibleFiles.map((file) => file.path)), [visibleFiles]);
-  const tree = useMemo(() => buildTree(visibleFiles), [visibleFiles]);
-  const extensions = useMemo(() => {
-    const counts = new Map<string, ExtensionCount>();
-    for (const file of files ?? []) {
-      const extension = extensionOf(file.path);
-      const entry = counts.get(extension) ?? { extension, count: 0, viewed: 0 };
-      entry.count++;
-      if (isViewed(file)) entry.viewed++;
-      counts.set(extension, entry);
-    }
-    return [...counts.values()].sort((a, b) => a.extension.localeCompare(b.extension));
-  }, [files, isViewed]);
-
-  const filtered = !!files && visibleFiles.length < files.length;
-  const clearFilters = () => {
-    setQuery('');
-    updateSettings({ hiddenExtensions: [], hideViewed: false });
-  };
-
   const pendingThreads = useMemo(
     () =>
       pending.flatMap((item, index) =>
@@ -419,6 +405,41 @@ export function App({ route, session, theme, onExit }: AppProps) {
 
   const commented = useMemo(() => new Set(threadsByPath.keys()), [threadsByPath]);
 
+  const matchingFiles = useMemo(() => {
+    if (!files) return [];
+    const needle = query.trim().toLowerCase();
+    const hidden = new Set(settings.hiddenExtensions);
+    return files.filter((file) => (!needle || file.path.toLowerCase().includes(needle)) && !hidden.has(extensionOf(file.path)));
+  }, [files, query, settings.hiddenExtensions]);
+
+  const fileRules = useMemo(
+    () => ({ hideViewed: settings.hideViewed, commentedOnly: settings.commentedOnly, isViewed, commented }),
+    [settings.hideViewed, settings.commentedOnly, isViewed, commented],
+  );
+  const visibleFiles = useMemo(() => shownFiles(files ?? [], matchingFiles, fileRules, forcedPath), [files, matchingFiles, fileRules, forcedPath]);
+  const hiddenViewed = hiddenViewedCount(matchingFiles, fileRules, forcedPath);
+  const commentedCount = useMemo(() => (files ?? []).filter((file) => commented.has(file.path)).length, [files, commented]);
+
+  const visiblePaths = useMemo(() => new Set(visibleFiles.map((file) => file.path)), [visibleFiles]);
+  const tree = useMemo(() => buildTree(visibleFiles), [visibleFiles]);
+  const extensions = useMemo(() => {
+    const counts = new Map<string, ExtensionCount>();
+    for (const file of files ?? []) {
+      const extension = extensionOf(file.path);
+      const entry = counts.get(extension) ?? { extension, count: 0, viewed: 0 };
+      entry.count++;
+      if (isViewed(file)) entry.viewed++;
+      counts.set(extension, entry);
+    }
+    return [...counts.values()].sort((a, b) => a.extension.localeCompare(b.extension));
+  }, [files, isViewed]);
+
+  const filtered = !!files && visibleFiles.length < files.length;
+  const clearFilters = () => {
+    setQuery('');
+    updateSettings({ hiddenExtensions: [], hideViewed: false, commentedOnly: false });
+  };
+
   const totals = useMemo(() => {
     let added = 0;
     let deleted = 0;
@@ -432,12 +453,27 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const viewedCount = files ? files.filter(isViewed).length : 0;
 
   const scrollToFile = useCallback(
-    (path: string) => {
+    (path: string, discussion: number | null = null, hold = true) => {
       if (!pane) return;
-      const target = [...pane.querySelectorAll<HTMLElement>('section.file')].find((section) => section.dataset.path === path);
-      if (!target) return;
-      pane.scrollTo({ top: target.offsetTop - 8 });
-      cursor.current = target;
+      const find = () => [...pane.querySelectorAll<HTMLElement>('section.file')].find((section) => section.dataset.path === path) ?? null;
+      let section = find();
+      if (!section) return;
+      pane.scrollTo({ top: section.offsetTop - 8 });
+      cursor.current = section;
+      if (!hold) return;
+      let thread: HTMLElement | null = null;
+      holdScroll(pane, () => {
+        if (discussion && !thread?.isConnected) {
+          thread = findThread(pane, discussion);
+          if (thread) {
+            revealThread(thread);
+            cursor.current = thread;
+          }
+        }
+        if (thread?.isConnected) return { element: thread, margin: MARGIN };
+        if (!section?.isConnected) section = find();
+        return section ? { element: section, margin: 8, waiting: discussion !== null } : null;
+      });
     },
     [pane],
   );
@@ -457,15 +493,22 @@ export function App({ route, session, theme, onExit }: AppProps) {
     const path = pendingPath.current;
     pendingPath.current = null;
     ensureMounted(path);
-    requestAnimationFrame(() => scrollToFile(path));
-  }, [files, pane, scrollToFile, ensureMounted]);
+    requestAnimationFrame(() => scrollToFile(path, route.discussion, !route.line));
+  }, [files, pane, scrollToFile, ensureMounted, route]);
 
+  const linkedNow = useRef(linked);
+  linkedNow.current = linked;
   const copyLink = useCallback(
     (file: FileChange, span: LineSpan) => {
       if (!comparison) return;
-      setLinked({ path: file.path, ...span, scroll: 0 });
+      const current = linkedNow.current;
+      if (current?.copied && current.path === file.path && current.side === span.side && current.start === span.start && current.end === span.end) {
+        setLinked(null);
+        return;
+      }
+      setLinked({ path: file.path, ...span, scroll: 0, copied: true });
       navigator.clipboard.writeText(lineLink(route, comparison, file.path, span)).then(
-        () => showToast(`Link to ${spanLabel(span)} copied.`),
+        () => showToast(`Link to ${spanLabel(span)} copied. ${span.start === span.end ? 'Click the line number again or press Esc' : 'Press Esc'} to clear the highlight.`),
         (e) => setNotice(`Could not copy the link: ${errorMessage(e)}`),
       );
     },
@@ -490,10 +533,36 @@ export function App({ route, session, theme, onExit }: AppProps) {
       session.forget('viewed');
       client.setViewed(pr, [key], value).catch((e) => {
         apply(!value);
-        setNotice(`Could not update the viewed state: ${errorMessage(e)}`);
+        setNotice(`Could not mark ${file.path} as ${value ? 'viewed' : 'not viewed'}: ${errorMessage(e)}`);
       });
     },
     [client, pr, session],
+  );
+
+  const goToFile = useCallback(
+    (path: string) => {
+      ensureMounted(path);
+      setFocused(path);
+      jumping.current = path;
+      requestAnimationFrame(() => {
+        scrollToFile(path);
+        if (jumping.current === path) jumping.current = null;
+      });
+    },
+    [scrollToFile, ensureMounted],
+  );
+
+  const viewedFlow = useRef({ visibleFiles, isViewed });
+  viewedFlow.current = { visibleFiles, isViewed };
+  const markViewed = useCallback(
+    (file: FileChange, value: boolean) => {
+      const { visibleFiles: shown, isViewed: seen } = viewedFlow.current;
+      toggleViewed(file, value);
+      const target = viewedJump(shown, file.path, value, seen);
+      if (target) goToFile(target.path);
+      return !!target;
+    },
+    [toggleViewed, goToFile],
   );
 
   const addThread = useCallback(
@@ -634,8 +703,8 @@ export function App({ route, session, theme, onExit }: AppProps) {
     if (!pr?.active) return;
     let alive = true;
     let last = Date.now();
-    const check = () => {
-      if (document.visibilityState !== 'visible' || Date.now() - last < UPDATE_GAP_MS) return;
+    const check = (now = false) => {
+      if (!now && (document.visibilityState !== 'visible' || Date.now() - last < UPDATE_GAP_MS)) return;
       last = Date.now();
       client.iterations().then(
         (list) => {
@@ -645,14 +714,17 @@ export function App({ route, session, theme, onExit }: AppProps) {
         () => undefined,
       );
     };
-    const timer = window.setInterval(check, UPDATE_CHECK_MS);
-    document.addEventListener('visibilitychange', check);
-    window.addEventListener('focus', check);
+    const poll = () => check();
+    const timer = window.setInterval(poll, UPDATE_CHECK_MS);
+    const unwatch = watchNativeNewChanges(() => check(true));
+    document.addEventListener('visibilitychange', poll);
+    window.addEventListener('focus', poll);
     return () => {
       alive = false;
+      unwatch();
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', check);
-      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', poll);
+      window.removeEventListener('focus', poll);
     };
   }, [pr, client]);
 
@@ -699,6 +771,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     if (!pane || !event.isTrusted || event.ctrlKey || event.metaKey || event.altKey || isEditable(target)) return;
     const key = event.key;
     if (key === 'Escape' && showShortcuts) setShowShortcuts(false);
+    else if (key === 'Escape' && linked && escapeClearsHighlight(pane, event, target)) setLinked(null);
     else if (key === 'n' || key === 'p') {
       const section = stepFile(pane, key === 'n' ? 1 : -1, position());
       if (section) moveTo(section, 0);
@@ -710,14 +783,23 @@ export function App({ route, session, theme, onExit }: AppProps) {
       else if (section) moveTo(section, 0);
     } else if (key === 'u') nextUnresolvedConversation();
     else if (key === 'v') {
-      const section = sectionOf(position()) ?? currentSection(pane);
+      const landing = jumping.current;
+      const section = (landing ? fileSections(pane).find((item) => item.dataset.path === landing) : null) ?? sectionOf(position()) ?? currentSection(pane);
       const file = files?.find((item) => item.path === section?.dataset.path);
       if (!section || !file) return;
       const next = stepFile(pane, 1, section);
-      toggleViewed(file, !isViewed(file));
-      cursor.current = next ?? section;
-      setFocused((next ?? section).dataset.path ?? null);
-      if (next) requestAnimationFrame(() => scrollToElement(pane, next, 0));
+      if (!markViewed(file, !isViewed(file))) {
+        cursor.current = next ?? section;
+        setFocused((next ?? section).dataset.path ?? null);
+        if (next) {
+          const path = next.dataset.path ?? null;
+          jumping.current = path;
+          requestAnimationFrame(() => {
+            scrollToElement(pane, next, 0);
+            if (jumping.current === path) jumping.current = null;
+          });
+        }
+      }
     } else return;
     event.preventDefault();
     event.stopPropagation();
@@ -974,7 +1056,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
                     comparison={comparison}
                     focused={focused === file.path}
                     expandTick={expandRequest?.path === file.path ? expandRequest.tick : 0}
-                    onViewed={toggleViewed}
+                    onViewed={markViewed}
                     onThreadAdded={addThread}
                     onThreadUpdated={updateThread}
                     reviewing={pending.length > 0}
@@ -1005,6 +1087,21 @@ export function App({ route, session, theme, onExit }: AppProps) {
                         Show viewed files
                       </button>
                     </>
+                  ) : settings.commentedOnly && matchingFiles.length > 0 ? (
+                    threadsState === 'loading' ? (
+                      'Loading comments…'
+                    ) : (
+                      <>
+                        <span>
+                          {threadsState === 'failed'
+                            ? 'The comments could not be loaded, so the files with comments cannot be shown.'
+                            : 'None of the files matching your filters has comments.'}
+                        </span>
+                        <button class="link" onClick={() => updateSettings({ commentedOnly: false })}>
+                          Show all files
+                        </button>
+                      </>
+                    )
                   ) : (
                     'No changed files match the current filters.'
                   )}
@@ -1028,6 +1125,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
         prKey={prKey}
         extensions={extensions}
         viewedCount={viewedCount}
+        commentedCount={commentedCount}
         fileCount={files?.length ?? 0}
         added={totals.added}
         partial={totals.partial}

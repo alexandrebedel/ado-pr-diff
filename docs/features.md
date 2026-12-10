@@ -4,7 +4,7 @@
 
 ## Reading the diff
 
-- The whole pull request on one page: files stacked, sticky file headers, changed-line counts, and a **Viewed** checkbox synced with Azure DevOps.
+- The whole pull request on one page: files stacked, sticky file headers, changed-line counts, and a **Viewed** checkbox synced with Azure DevOps that takes you to the next unviewed file.
 - Syntax highlighting on every file, added files included (C#, TypeScript, HTML, SCSS, SQL, JSON, YAML, PowerShell…).
 - Changed words highlighted inside the line.
 - Collapsed context with expand buttons.
@@ -22,6 +22,7 @@
 - Filter files by name.
 - Filter by extension, with a count for each one.
 - Hide the files you've already viewed.
+- Show only the files with comments, drafts included.
 - Resize it by dragging the divider. Double-click the divider to go back to the default width.
 - Icons in color ([Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)) or minimal (GitHub style).
 - Clicking a file expands it, even if it's marked as viewed, and outlines it in blue.
@@ -30,11 +31,11 @@
 
 - Pick the pull request updates to compare with checkboxes: click for one update, <kbd>Shift</kbd>+click for a range, or **All changes**.
 - An Azure DevOps URL that names updates (`iteration`, `base`) opens the same comparison.
-- When the author pushes new updates while you review, a banner offers **View new changes** (only what's new) or **View all changes** (the full, updated diff). It checks every minute while the tab is visible, on active pull requests.
+- When the author pushes new updates while you review, a banner offers **View new changes** (only what's new) or **View all changes** (the full, updated diff). It checks every minute while the tab is visible, on active pull requests, and replaces the Azure DevOps "New changes were pushed" banner.
 
 ## Links to lines
 
-- Click a line number to copy a link to it, <kbd>Shift</kbd>+click for a range. The line gets highlighted.
+- Click a line number to copy a link to it, <kbd>Shift</kbd>+click for a range. The line gets highlighted: click the line number again or press <kbd>Esc</kbd> to clear it.
 - The link pins the compared updates. Opening it expands and highlights the lines, even in a file hidden by your filters.
 - Without the extension, the same link opens the file in the native Azure DevOps view, on the same updates.
 
@@ -47,6 +48,9 @@
 ## Comments
 
 - Threads sit on their lines. Read, reply, resolve and reactivate them in place.
+- The status menu at the top of a thread sets any status: active, pending, resolved, won't fix, closed or by design.
+- Copy a link to a thread, or start a work item from it: the new work item form opens with the pull request, the file and the comments in its description.
+- A file link from the Overview tab opens the file and scrolls to its thread.
 - **Hide** folds any thread, resolved or not, to keep the code readable. Resolved threads start folded.
 - A comment written on an older update follows its line into the version you're looking at, even onto a deleted line. If that line no longer exists, the comment is listed below the file, under **Comments on lines outside this diff**.
 - Start a new thread with the **+** button that shows up when you hover a line.
@@ -89,8 +93,8 @@ They work outside text fields. The gear menu lists them too.
 | <kbd>n</kbd> / <kbd>p</kbd> | Next / previous file |
 | <kbd>j</kbd> / <kbd>k</kbd> | Next / previous change |
 | <kbd>u</kbd> | Next unresolved thread |
-| <kbd>v</kbd> | Mark the file as viewed and go to the next one |
+| <kbd>v</kbd> | Toggle viewed on the file; marking it goes to the next unviewed one |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search the pull request (twice for the browser's search) |
-| <kbd>Esc</kbd> | Close |
+| <kbd>Esc</kbd> | Close, or clear the line highlight |
 
 <kbd>?</kbd> is left to Azure DevOps, which uses it for its own shortcuts.

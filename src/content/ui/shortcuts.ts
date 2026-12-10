@@ -2,9 +2,9 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['n / p', 'Next / previous file'],
   ['j / k', 'Next / previous change'],
   ['u', 'Next unresolved conversation'],
-  ['v', 'Toggle viewed on the current file and go to the next one'],
+  ['v', 'Toggle viewed on the current file; marking it goes to the next unviewed one'],
   ['Ctrl+F', 'Find in this pull request'],
-  ['Escape', 'Close this panel or the search'],
+  ['Escape', 'Close this panel or the search, or clear the line highlight'],
 ];
 
 export const MARGIN = 96;
@@ -40,6 +40,57 @@ export function sectionOf(element: Element | null): HTMLElement | null {
 
 export function scrollToElement(pane: HTMLElement, element: Element, margin: number) {
   pane.scrollTo({ top: pane.scrollTop + offsetIn(pane, element) - margin });
+}
+
+export interface HoldTarget {
+  element: HTMLElement;
+  margin: number;
+  waiting?: boolean;
+}
+
+const HOLD_SETTLED_MS = 3000;
+const HOLD_MAX_MS = 15_000;
+const HOLD_RELEASE = ['wheel', 'touchstart', 'mousedown', 'keydown'];
+let releaseHold: (() => void) | null = null;
+
+export function holdScroll(pane: HTMLElement, locate: () => HoldTarget | null): () => void {
+  releaseHold?.();
+  const start = performance.now();
+  let moved = start;
+  let frame = 0;
+  let last: { element: HTMLElement; top: number; offset: number; height: number } | null = null;
+  const release = () => {
+    cancelAnimationFrame(frame);
+    for (const type of HOLD_RELEASE) document.removeEventListener(type, release, true);
+    if (releaseHold === release) releaseHold = null;
+  };
+  const tick = () => {
+    const now = performance.now();
+    const target = locate();
+    if (target?.element.isConnected) {
+      const before = pane.scrollTop;
+      const offset = offsetIn(pane, target.element) - target.margin;
+      const clamped = !!last && pane.scrollHeight < last.height && before >= pane.scrollHeight - pane.clientHeight - 1;
+      if (last?.element === target.element && !clamped && scrolledByUser(before - last.top, offset - last.offset)) {
+        release();
+        return;
+      }
+      if (Math.abs(offset) > 1) pane.scrollTo({ top: before + offset });
+      const scrolled = pane.scrollTop - before;
+      if (Math.abs(scrolled) > 1 || target.waiting) moved = now;
+      last = { element: target.element, top: pane.scrollTop, offset: offset - scrolled, height: pane.scrollHeight };
+    } else last = null;
+    if (now - moved > HOLD_SETTLED_MS || now - start > HOLD_MAX_MS) release();
+    else frame = requestAnimationFrame(tick);
+  };
+  for (const type of HOLD_RELEASE) document.addEventListener(type, release, { capture: true, passive: true });
+  releaseHold = release;
+  tick();
+  return release;
+}
+
+function scrolledByUser(scrolled: number, shift: number): boolean {
+  return Math.abs(scrolled) > 1 && Math.abs(scrolled + shift) <= 1;
 }
 
 export function fileSections(pane: HTMLElement): HTMLElement[] {

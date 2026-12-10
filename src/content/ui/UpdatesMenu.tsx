@@ -1,7 +1,7 @@
 import { useRef } from 'preact/hooks';
 import { rangeLabel, toggleUpdate, type UpdateRange } from '../model/selection';
 import type { Comparison, Iteration } from '../model/types';
-import { timeAgo } from '../util';
+import { formatDate, timeAgo } from '../util';
 import { Menu } from './Menu';
 
 interface UpdatesMenuProps {
@@ -55,7 +55,7 @@ export function UpdatesMenu({ iterations, comparison, onComparison }: UpdatesMen
           <span class="update-main">
             <span class="update-head">
               <b>Update {iteration.id}</b>
-              <span class="muted" title={iteration.date}>
+              <span class="muted" title={formatDate(iteration.date)}>
                 {timeAgo(iteration.date)}
               </span>
             </span>
