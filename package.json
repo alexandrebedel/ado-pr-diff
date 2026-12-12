@@ -18,13 +18,13 @@
   "dependencies": {
     "diff": "^9.0.0",
     "highlight.js": "^11.11.1",
-    "preact": "^11.2.0"
+    "preact": "^11.3.0"
   },
   "devDependencies": {
     "@primer/octicons": "^19.43.0",
-    "@types/chrome": "^0.3.9",
+    "@types/chrome": "^0.3.10",
     "esbuild": "^0.28.2",
-    "material-icon-theme": "^5.40.0",
+    "material-icon-theme": "^5.41.0",
     "typescript": "~7.0.2",
     "vitest": "^5.1.2"
   }
