@@ -1,6 +1,12 @@
 const MODE_ATTRIBUTE = 'data-ado-pr-diff-mode';
 const VIEW_ATTRIBUTE = 'data-ado-pr-diff-view';
 const EARLY_STYLE_ID = 'ado-pr-diff-early';
+const OVERVIEW_HEADER_HEIGHT = 40;
+const NATIVE_TIMELINE_ICON_HEIGHT = 23;
+
+export const HOST_ATTRIBUTE = 'data-ado-pr-diff';
+export const COVERED_ATTRIBUTE = 'data-ado-pr-diff-covered';
+export const THREAD_HOST = 'thread';
 
 export const NATIVE_SPLITTER = '.repos-changes-explorer-splitter';
 export const NATIVE_TOOLBAR = '.repos-compare-toolbar';
@@ -14,6 +20,10 @@ export function installEarlyStyle() {
   style.textContent = [
     `html[${MODE_ATTRIBUTE}="on"] ${NATIVE_TOOLBAR}, html[${MODE_ATTRIBUTE}="on"] ${NATIVE_SPLITTER} { display: none !important; }`,
     `html[${VIEW_ATTRIBUTE}] ${NATIVE_NEW_CHANGES} { display: none !important; }`,
+    `[${HOST_ATTRIBUTE}="${THREAD_HOST}"], [${COVERED_ATTRIBUTE}] > :not([${HOST_ATTRIBUTE}]) { display: none !important; }`,
+    `[${COVERED_ATTRIBUTE}] > [${HOST_ATTRIBUTE}="${THREAD_HOST}"] { display: block !important; min-width: 0; }`,
+    `.bolt-timeline-row [style*="min-height"]:has([${COVERED_ATTRIBUTE}]) { min-height: 0 !important; }`,
+    `.bolt-timeline-row:has([${COVERED_ATTRIBUTE}]) .bolt-timeline-icon-prefix { height: ${(OVERVIEW_HEADER_HEIGHT - NATIVE_TIMELINE_ICON_HEIGHT) / 2}px !important; min-height: 0 !important; }`,
   ].join(' ');
   (document.head ?? document.documentElement).appendChild(style);
 }

@@ -99,9 +99,15 @@ export function Menu({ label, icon, title, active, align = 'left', wide, buttonC
   );
 }
 
+function outerElement(element: HTMLElement): HTMLElement | null {
+  if (element.parentElement) return element.parentElement;
+  const root = element.getRootNode();
+  return root instanceof ShadowRoot && root.host instanceof HTMLElement ? root.host : null;
+}
+
 function clippingAncestors(element: HTMLElement): HTMLElement[] {
   const found: HTMLElement[] = [];
-  for (let node = element.parentElement; node; node = node.parentElement) {
+  for (let node = outerElement(element); node; node = outerElement(node)) {
     if (getComputedStyle(node).overflowY !== 'visible') found.push(node);
   }
   return found;

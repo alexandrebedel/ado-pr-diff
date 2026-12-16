@@ -23,7 +23,7 @@ function check() {
   installEarlyStyle();
   setMode(true);
   setTimeout(reveal, FALLBACK_MS);
-  void loadEnabled().then((enabled) => {
+  void loadEnabled('enabled').then((enabled) => {
     if (!enabled) reveal();
   });
   try {

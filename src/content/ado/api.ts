@@ -35,6 +35,7 @@ interface RawIdentity {
   displayName?: string;
   imageUrl?: string;
   _links?: { avatar?: { href?: string } };
+  descriptor?: string;
 }
 
 interface RawBuild {
@@ -330,6 +331,8 @@ function avatarOf(identity?: RawIdentity): string | null {
   }
 }
 
+const SERVICE_ACCOUNT = /^(?:svc|aadsp)\./;
+
 function mapComment(raw: RawComment): Comment {
   return {
     id: raw.id,
@@ -341,6 +344,7 @@ function mapComment(raw: RawComment): Comment {
     date: raw.publishedDate ?? '',
     likes: (raw.usersLiked ?? []).flatMap((user) => (user.id ? [user.id.toLowerCase()] : [])),
     likedBy: (raw.usersLiked ?? []).flatMap((user) => (user.displayName ? [user.displayName] : [])),
+    automated: SERVICE_ACCOUNT.test(raw.author?.descriptor ?? ''),
   };
 }
 
@@ -349,12 +353,16 @@ function isSystem(raw: RawComment): boolean {
 }
 
 export function mapThread(raw: RawThread): Thread | null {
+  return raw.threadContext?.filePath ? mapConversation(raw) : null;
+}
+
+export function mapConversation(raw: RawThread): Thread | null {
   const context = raw.threadContext;
-  if (!context?.filePath || raw.isDeleted || !Number.isInteger(raw.id)) return null;
+  if (raw.isDeleted || !Number.isInteger(raw.id)) return null;
   const comments = (raw.comments ?? []).filter((c) => !c.isDeleted && !isSystem(c) && Number.isInteger(c.id)).map(mapComment);
   if (comments.length === 0) return null;
-  const position = context.rightFileStart ?? context.leftFileStart;
-  const end = context.rightFileStart ? context.rightFileEnd : context.leftFileEnd;
+  const position = context?.rightFileStart ?? context?.leftFileStart;
+  const end = context?.rightFileStart ? context.rightFileEnd : context?.leftFileEnd;
   const mentions: Record<string, string> = {};
   for (const identity of Object.values(raw.identities ?? {})) {
     if (identity.id && identity.displayName) mentions[identity.id.toLowerCase()] = identity.displayName;
@@ -362,8 +370,8 @@ export function mapThread(raw: RawThread): Thread | null {
   return {
     id: raw.id,
     status: toStatus(raw.status),
-    path: context.filePath,
-    side: context.rightFileStart ? 'right' : context.leftFileStart ? 'left' : 'file',
+    path: context?.filePath ?? '',
+    side: context?.rightFileStart ? 'right' : context?.leftFileStart ? 'left' : 'file',
     line: position?.line ?? 0,
     startOffset: position?.offset ?? 1,
     endLine: end?.line ?? position?.line ?? 0,
@@ -734,6 +742,11 @@ export class AdoClient {
       `${this.pr}/threads?$iteration=${comparison.target}&$baseIteration=${comparison.base}&api-version=7.1`,
     );
     return raw.value.map(mapThread).filter((t): t is Thread => t !== null);
+  }
+
+  async conversations(): Promise<Thread[]> {
+    const raw = await json<{ value: RawThread[] }>(`${this.pr}/threads?api-version=7.1`);
+    return raw.value.map(mapConversation).filter((t): t is Thread => t !== null);
   }
 
   async createThread(input: NewThread): Promise<Thread | null> {

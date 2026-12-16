@@ -5,10 +5,8 @@ import type { AdoClient } from '../ado/api';
 import { routeKey } from '../ado/route';
 import { languageFor } from '../model/highlight';
 import { isImage } from '../model/images';
-import { threadLink } from '../model/links';
 import { basename, dirname } from '../model/tree';
-import type { BuildIssue, ChangeKind, CommentRange, Comparison, DiffStat, FileChange, LineSpan, PrRoute, PullRequest, Thread, ThreadStatus } from '../model/types';
-import { workItemDraft, workItemUrl } from '../model/workItems';
+import type { BuildIssue, ChangeKind, CommentRange, Comparison, DiffStat, FileChange, LineSpan, PrRoute, PullRequest, Thread } from '../model/types';
 import { NEAR, VISIBLE } from '../scheduler';
 import { errorMessage } from '../util';
 import { checkBudget, trackBody, type Body } from './budget';
@@ -20,6 +18,7 @@ import { Icon } from './icons';
 import { ImageDiff } from './ImageDiff';
 import { cachedPrepared, prepare, type Invisible, type Prepared } from './prepare';
 import { MarkdownEditor } from './MarkdownEditor';
+import { threadActions } from './threadActions';
 import { ThreadView } from './ThreadView';
 import { useTrackedThreads } from './trackedThreads';
 import { getDraft } from '../drafts';
@@ -229,7 +228,6 @@ function FileViewImpl(p: FileViewProps) {
     [p.client, p.file, p.comparison, p.onThreadAdded],
   );
 
-  const workItemTypes = useCallback(() => p.client.workItemTypes(), [p.client]);
   const renderThread = useCallback(
     (thread: Thread, context: ThreadContext) => (
       <ErrorBoundary key={thread.id} fallback={() => <p class="note error">Could not display this conversation.</p>}>
@@ -242,47 +240,12 @@ function FileViewImpl(p: FileViewProps) {
           onUpload={upload}
           onSearchPeople={searchPeople}
           onDiscard={thread.pendingId ? () => p.onDiscardPending(thread.pendingId ?? '') : undefined}
-          onReply={async (content) => {
-            const comment = await p.client.reply(thread.id, thread.comments[0]?.id ?? 1, content);
-            p.onThreadUpdated(thread.id, (current) => ({ ...current, comments: [...current.comments, comment] }));
-          }}
-          onStatus={async (value: ThreadStatus) => {
-            await p.client.setStatus(thread.id, value);
-            p.onThreadUpdated(thread.id, (current) => ({ ...current, status: value }));
-          }}
           me={p.me}
-          link={threadLink(p.route, thread.path, thread.id)}
-          onWorkItemTypes={workItemTypes}
-          onCreateWorkItem={(type, comments) => {
-            window.open(workItemUrl(p.route, type, workItemDraft(p.route, p.pr.title, thread.path, thread.id, comments)), '_blank', 'noopener');
-          }}
-          onEdit={async (commentId, content) => {
-            const updated = await p.client.editComment(thread.id, commentId, content);
-            p.onThreadUpdated(thread.id, (current) => ({
-              ...current,
-              comments: current.comments.map((item) => (item.id === commentId ? { ...item, content: updated.content } : item)),
-            }));
-          }}
-          onDelete={async (commentId) => {
-            await p.client.deleteComment(thread.id, commentId);
-            p.onThreadUpdated(thread.id, (current) => ({ ...current, comments: current.comments.filter((item) => item.id !== commentId) }));
-          }}
-          onLike={async (commentId, liked) => {
-            await p.client.setLike(thread.id, commentId, liked);
-            const me = p.me ?? '';
-            p.onThreadUpdated(thread.id, (current) => ({
-              ...current,
-              comments: current.comments.map((item) =>
-                item.id === commentId
-                  ? { ...item, likes: liked ? [...item.likes, me] : item.likes.filter((id) => id !== me), likedBy: liked ? [...item.likedBy, 'You'] : item.likedBy.filter((name) => name !== 'You') }
-                  : item,
-              ),
-            }));
-          }}
+          {...threadActions(thread, { client: p.client, route: p.route, title: p.pr.title, me: p.me, onThreadUpdated: p.onThreadUpdated })}
         />
       </ErrorBoundary>
     ),
-    [language, upload, searchPeople, prKey, p.client, p.onThreadUpdated, p.onDiscardPending, p.me, p.route, p.pr.title, workItemTypes],
+    [language, upload, searchPeople, prKey, p.client, p.onThreadUpdated, p.onDiscardPending, p.me, p.route, p.pr.title],
   );
 
   const copyPath = () => {

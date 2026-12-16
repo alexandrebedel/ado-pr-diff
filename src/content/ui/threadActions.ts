@@ -1,0 +1,55 @@
+import type { AdoClient } from '../ado/api';
+import { threadLink } from '../model/links';
+import type { Comment, PrRoute, Thread, ThreadStatus } from '../model/types';
+import { workItemDraft, workItemUrl } from '../model/workItems';
+import type { ThreadActions } from './ThreadView';
+
+interface ThreadContext {
+  client: AdoClient;
+  route: PrRoute;
+  title: string;
+  me: string | null;
+  onThreadUpdated(id: number, update: (thread: Thread) => Thread): void;
+}
+
+export function threadActions(thread: Thread, { client, route, title, me, onThreadUpdated }: ThreadContext): ThreadActions {
+  const updateComment = (id: number, update: (comment: Comment) => Comment) =>
+    onThreadUpdated(thread.id, (current) => ({ ...current, comments: current.comments.map((item) => (item.id === id ? update(item) : item)) }));
+
+  return {
+    link: threadLink(route, thread.path, thread.id),
+    onReply: async (content) => {
+      const comment = await client.reply(thread.id, thread.comments[0]?.id ?? 1, content);
+      onThreadUpdated(thread.id, (current) => ({ ...current, comments: [...current.comments.filter((item) => item.id !== comment.id), comment] }));
+    },
+    onStatus: async (status: ThreadStatus) => {
+      await client.setStatus(thread.id, status);
+      onThreadUpdated(thread.id, (current) => ({ ...current, status }));
+    },
+    onEdit: async (commentId, content) => {
+      const updated = await client.editComment(thread.id, commentId, content);
+      updateComment(commentId, (item) => ({ ...item, content: updated.content }));
+    },
+    onDelete: async (commentId) => {
+      await client.deleteComment(thread.id, commentId);
+      onThreadUpdated(thread.id, (current) => ({ ...current, comments: current.comments.filter((item) => item.id !== commentId) }));
+    },
+    onLike: async (commentId, liked) => {
+      await client.setLike(thread.id, commentId, liked);
+      const id = me ?? '';
+      updateComment(commentId, (item) =>
+        item.likes.includes(id) === liked
+          ? item
+          : {
+              ...item,
+              likes: liked ? [...item.likes, id] : item.likes.filter((like) => like !== id),
+              likedBy: liked ? [...item.likedBy, 'You'] : item.likedBy.filter((name) => name !== 'You'),
+            },
+      );
+    },
+    onWorkItemTypes: () => client.workItemTypes(),
+    onCreateWorkItem: (type, comments) => {
+      window.open(workItemUrl(route, type, workItemDraft(route, title, thread.path, thread.id, comments)), '_blank', 'noopener');
+    },
+  };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineMap, moveThreads, positionKey, trackThread, withOrigin } from '../src/content/model/tracking';
+import { lineMap, moveThreads, positionKey, threadCommits, trackThread, withOrigin } from '../src/content/model/tracking';
 import type { Iteration, Thread } from '../src/content/model/types';
 
 const iteration = (id: number, common = 'base'): Iteration => ({ id, sourceCommit: `S${id}`, commonCommit: common, date: '', description: '' });
@@ -37,6 +37,22 @@ describe('withOrigin', () => {
   it('ignores file threads and threads without iterations', () => {
     expect(withOrigin(thread({ side: 'file', context: { first: 1, second: 1 } }), iterations, { base: 0, target: 3 }).origin).toBeUndefined();
     expect(withOrigin(thread({}), iterations, { base: 0, target: 3 }).origin).toBeUndefined();
+  });
+});
+
+describe('threadCommits', () => {
+  it('gives the versions a thread was written on', () => {
+    expect(threadCommits(thread({ context: { first: 1, second: 2 } }), iterations)).toEqual({ left: 's1', right: 's2' });
+    expect(threadCommits(thread({ context: { first: 3, second: 3 } }), iterations)).toEqual({ left: 'base2', right: 's3' });
+  });
+
+  it('reads a thread without iterations in the latest update', () => {
+    expect(threadCommits(thread({}), iterations)).toEqual({ left: 'base2', right: 's3' });
+    expect(threadCommits(thread({}), [])).toBeNull();
+  });
+
+  it('gives nothing for an update it does not know', () => {
+    expect(threadCommits(thread({ context: { first: 8, second: 9 } }), iterations)).toBeNull();
   });
 });
 

@@ -10,6 +10,10 @@ describe('conversation links', () => {
       'https://dev.azure.com/org/Project%20One/_git/repo/pullrequest/7?_a=files&path=/src/My%20File.cs&discussionId=42',
     );
   });
+
+  it('points to the Overview tab without a file', () => {
+    expect(threadLink(route, '', 42)).toBe('https://dev.azure.com/org/Project%20One/_git/repo/pullrequest/7?discussionId=42');
+  });
 });
 
 describe('work items from a conversation', () => {
@@ -31,6 +35,12 @@ describe('work items from a conversation', () => {
     expect(draft.description).toContain('discussionId=3');
     expect(draft.description).toContain('Use &lt;b&gt;this&lt;/b&gt;<br>please');
     expect(draft.description).not.toContain('<b>this');
+  });
+
+  it('links a general comment by its number', () => {
+    const { description } = workItemDraft(route, 'T', '', 3, []);
+    expect(description).toContain('Comment: <a href="https://dev.azure.com/org/Project%20One/_git/repo/pullrequest/7?discussionId=3">#3</a>');
+    expect(description).not.toContain('File:');
   });
 
   it('keeps the form URL short enough for Azure DevOps', () => {

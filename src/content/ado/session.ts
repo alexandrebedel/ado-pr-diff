@@ -63,7 +63,7 @@ export class Session {
     return this.cached('viewed', VIEWED_TTL_MS, () => this.client.viewed(pr));
   }
 
-  forget(prefix: 'threads' | 'viewed') {
+  forget(prefix: 'threads' | 'viewed' | 'iterations') {
     for (const key of [...this.entries.keys()]) if (key.startsWith(prefix)) this.entries.delete(key);
   }
 

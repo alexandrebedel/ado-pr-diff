@@ -27,7 +27,7 @@ import { Icon } from './icons';
 import { MarkdownEditor } from './MarkdownEditor';
 import { renderTokens, type Layer } from './tokens';
 
-const SIGN = { add: '+', del: '-', ctx: ' ' } as const;
+export const SIGN = { add: '+', del: '-', ctx: ' ' } as const;
 const STEP = 20;
 const ROWS_PER_BODY = 60;
 const GROWTH = 120;
@@ -409,7 +409,7 @@ const RowChunk = memo(
   (previous, next) => previous.rows === next.rows && previous.version === next.version,
 );
 
-function measure(lines: DiffLine[]): { columns: number; digits: number } {
+export function measure(lines: DiffLine[]): { columns: number; digits: number } {
   let columns = 0;
   let largest = 0;
   for (const line of lines) {

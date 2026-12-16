@@ -1,9 +1,10 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getDraft } from '../drafts';
 import { excerpt } from '../model/markdown';
 import { decodeMentions } from '../model/mentions';
 import type { Anchor } from '../model/selection';
-import { isResolved, threadPlace } from '../model/threads';
+import { isResolved, opensByDefault, threadPlace } from '../model/threads';
 import type { Comment, Person, Thread, ThreadStatus } from '../model/types';
 import type { WorkItemType } from '../model/workItems';
 import { errorMessage, formatDate, timeAgo } from '../util';
@@ -13,6 +14,7 @@ import { Markdown } from './Markdown';
 import { MarkdownEditor } from './MarkdownEditor';
 import { Menu } from './Menu';
 import { outside } from './placement';
+import { markHidden } from './tokens';
 
 const CHOICES: ThreadStatus[] = ['active', 'pending', 'fixed', 'wontFix', 'closed', 'byDesign'];
 const COPIED_MS = 1500;
@@ -61,24 +63,33 @@ function Avatar({ comment }: { comment: Comment }) {
   return <span class="av">{initials}</span>;
 }
 
-interface ThreadViewProps {
+export interface ThreadActions {
+  link: string;
+  onReply(content: string): Promise<void>;
+  onStatus(status: ThreadStatus): Promise<void>;
+  onEdit(commentId: number, content: string): Promise<void>;
+  onDelete(commentId: number): Promise<void>;
+  onLike(commentId: number, liked: boolean): Promise<void>;
+  onWorkItemTypes(): Promise<WorkItemType[]>;
+  onCreateWorkItem(type: string, comments: Array<{ author: string; text: string }>): void;
+}
+
+export interface ThreadSource {
+  file: { name: string; folder: string; onOpen(event: MouseEvent): void } | null;
+  code: ComponentChildren;
+}
+
+interface ThreadViewProps extends ThreadActions {
   thread: Thread;
   anchor: Anchor | null;
   detached?: boolean;
+  source?: ThreadSource;
   language: string | null;
   draftScope: string;
   onUpload(file: File): Promise<string>;
   onSearchPeople(query: string): Promise<Person[]>;
   onDiscard?(): void;
-  onReply(content: string): Promise<void>;
-  onStatus(status: ThreadStatus): Promise<void>;
   me: string | null;
-  onEdit(commentId: number, content: string): Promise<void>;
-  onDelete(commentId: number): Promise<void>;
-  onLike(commentId: number, liked: boolean): Promise<void>;
-  link: string;
-  onWorkItemTypes(): Promise<WorkItemType[]>;
-  onCreateWorkItem(type: string, comments: Array<{ author: string; text: string }>): void;
 }
 
 function CommentItem({ comment, ...p }: ThreadViewProps & { comment: Comment }) {
@@ -283,17 +294,42 @@ function stillThere(box: HTMLElement): boolean {
   const root = box.getRootNode();
   const active = root instanceof ShadowRoot && document.activeElement === root.host ? root.activeElement : document.activeElement;
   if (active && active !== document.body && !box.contains(active)) return false;
-  const pane = box.closest('.files');
-  return !pane || !outside(box.getBoundingClientRect(), pane.getBoundingClientRect());
+  const pane = box.closest('.files')?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth };
+  return !outside(box.getBoundingClientRect(), pane);
+}
+
+function ThreadPlace({ thread, detached, source, link, folded }: { thread: Thread; detached: boolean; source?: ThreadSource; link: string; folded?: boolean }) {
+  const place = threadPlace(thread, detached || !!source);
+  if (!source) return place ? <span class="th-place">{place}</span> : null;
+  if (!source.file) return folded ? null : <span class="th-place">General comment</span>;
+  const name = (
+    <>
+      <b>{markHidden(source.file.name)}</b>
+      <span>{place}</span>
+    </>
+  );
+  if (folded) return <span class="th-file">{name}</span>;
+  return (
+    <a class="th-file" href={link} title="Open in Files" onClick={source.file.onOpen}>
+      {name}
+      <span class="th-folder">
+        <bdi>{markHidden(source.file.folder)}</bdi>
+      </span>
+    </a>
+  );
+}
+
+function Excerpt({ source, mentions }: { source: string; mentions: Record<string, string> }) {
+  return <>{useMemo(() => excerpt(source, mentions), [source, mentions])}</>;
 }
 
 function PostedThread(props: ThreadViewProps) {
-  const { thread, anchor, detached = false, language, draftScope, onUpload, onSearchPeople, onReply, onStatus } = props;
+  const { thread, anchor, detached = false, source, language, draftScope, onUpload, onSearchPeople, onReply, onStatus } = props;
   const resolved = isResolved(thread.status);
   const stateKey = (done: boolean) => `${draftScope}|${thread.id}|${done ? 'resolved' : 'active'}`;
   const openKey = stateKey(resolved);
   const replyKey = `${draftScope}|reply:${thread.id}`;
-  const [open, setOpen] = useState(() => openThreads.get(openKey) ?? !resolved);
+  const [open, setOpen] = useState(() => openThreads.get(openKey) ?? opensByDefault(thread));
   const [replying, setReplying] = useState(() => !!getDraft(replyKey));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -303,7 +339,7 @@ function PostedThread(props: ThreadViewProps) {
   const focusReply = useRef(false);
   const names = useMentionNames(thread.mentions);
   const count = thread.comments.length;
-  const place = threadPlace(thread, detached);
+  const place = <ThreadPlace thread={thread} detached={detached} source={source} link={props.link} folded={!open} />;
 
   const show = (next: boolean, focus = true) => {
     openThreads.set(openKey, next);
@@ -337,9 +373,9 @@ function PostedThread(props: ThreadViewProps) {
           <StatusMark status={thread.status} />
           <span class="th-state">{LABELS[thread.status]}</span>
           <span class="th-excerpt">
-            <b>{thread.comments[0].author}</b> {excerpt(thread.comments[0].content, names)}
+            <b>{thread.comments[0].author}</b> <Excerpt source={thread.comments[0].content} mentions={names} />
           </span>
-          {place && <span class="th-place">{place}</span>}
+          {place}
           <span class="th-count" title={`${count} ${count > 1 ? 'comments' : 'comment'}`}>
             <Icon name="comment" />
             {count}
@@ -409,7 +445,7 @@ function PostedThread(props: ThreadViewProps) {
             ))
           }
         </Menu>
-        {place && <span class="th-place">{place}</span>}
+        {place}
         <span class="thread-tools">
           <CopyLink link={props.link} />
           <Menu icon="tasklist" title="Create a work item from this conversation" buttonClass="ghost tool" align="right" layer>
@@ -428,6 +464,7 @@ function PostedThread(props: ThreadViewProps) {
           </Menu>
         </span>
       </header>
+      {source?.code}
       {thread.comments.map((comment) => (
         <CommentItem key={comment.id} {...props} comment={comment} />
       ))}

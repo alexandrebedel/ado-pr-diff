@@ -50,7 +50,7 @@ export function workItemDraft(
   const fits = (description: string) => draftQuery({ title: draft.title, description }).length <= MAX_QUERY;
   const links = [
     `<p>Pull request: <a href="${escapeHtml(pullRequestLink(route))}">${escapeHtml(`${route.prId} ${title}`)}</a></p>`,
-    `<p>File: <a href="${escapeHtml(threadLink(route, path, threadId))}">${escapeHtml(path)}</a></p>`,
+    `<p>${path ? 'File' : 'Comment'}: <a href="${escapeHtml(threadLink(route, path, threadId))}">${escapeHtml(path || `#${threadId}`)}</a></p>`,
   ];
   for (const link of links) if (fits(draft.description + link)) draft.description += link;
   for (const comment of comments) {

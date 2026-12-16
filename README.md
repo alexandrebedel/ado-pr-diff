@@ -61,4 +61,4 @@ The extension asks for `storage` (display preferences), plus `scripting` and acc
 
 ## Credits
 
-Built with [Preact](https://preactjs.com) (MIT), [jsdiff](https://github.com/kpdecker/jsdiff) (BSD-3-Clause) and [highlight.js](https://highlightjs.org) (BSD-3-Clause). Icons from GitHub's [Octicons](https://github.com/primer/octicons) (MIT) and Philipp Kief's [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT).
+Built with [Preact](https://preactjs.com) (MIT), [jsdiff](https://github.com/kpdecker/jsdiff) (BSD-3-Clause), [highlight.js](https://highlightjs.org) (BSD-3-Clause) and [markdown-it](https://github.com/markdown-it/markdown-it) (MIT). Icons from GitHub's [Octicons](https://github.com/primer/octicons) (MIT) and Philipp Kief's [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) (MIT).

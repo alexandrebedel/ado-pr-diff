@@ -10,6 +10,14 @@ function commitOf(iterations: Iteration[], first: number, second: number, side: 
   return commit ? commit.toLowerCase() : null;
 }
 
+export function threadCommits(thread: Thread, iterations: Iteration[]): Record<Side, string> | null {
+  const latest = iterations[iterations.length - 1]?.id ?? 0;
+  const { first, second } = thread.context ?? { first: latest, second: latest };
+  const left = commitOf(iterations, first, second, 'left');
+  const right = commitOf(iterations, first, second, 'right');
+  return left && right ? { left, right } : null;
+}
+
 /**
  * Azure DevOps returns positions in the file version a thread was written on, and only tracks them for some
  * comparisons. Marks the threads whose position refers to another version than the one displayed.
