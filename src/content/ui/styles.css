@@ -21,6 +21,7 @@
   --folder-min: #54aeff;
   --range: #fff1b8;
   --range-line: #d4a72c;
+  --commented: color-mix(in srgb, var(--range-line) 15%, transparent);
   --success: #1a7f37;
   --success-emph: #1f883d;
   --success-hover: #1c8139;
@@ -1412,6 +1413,14 @@ table.diff td.linked {
 
 table.diff td.num.linked {
   color: var(--fg);
+}
+
+table.diff td.commented {
+  background-image: linear-gradient(var(--commented), var(--commented));
+}
+
+table.diff td.code.commented {
+  box-shadow: inset 2px 0 0 var(--range-line);
 }
 
 td.empty {

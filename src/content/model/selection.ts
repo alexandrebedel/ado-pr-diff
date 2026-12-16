@@ -54,6 +54,10 @@ export function isPartial(anchor: Anchor): boolean {
   return anchor.start > 0 || anchor.end < anchor.text.length;
 }
 
+export function coversLines(anchor: Anchor): boolean {
+  return !/\S/.test(anchor.text.slice(0, anchor.start)) && !/\S/.test(anchor.text.slice(anchor.end));
+}
+
 export function appliedRange(anchor: Anchor | null, value: string): [number, number] | null {
   if (!anchor || !value.trim()) return null;
   if (!isPartial(anchor)) return anchor.text === value ? [0, value.length] : null;

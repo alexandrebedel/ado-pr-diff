@@ -4,6 +4,7 @@ import {
   anchorRanges,
   appliedRange,
   applySuggestion,
+  coversLines,
   lineTarget,
   rangeLabel,
   rangesByLine,
@@ -113,6 +114,14 @@ describe('suggestions', () => {
     expect(applySuggestion(anchor, 'a\nb')).toEqual(['a', 'b']);
   });
 
+  it('counts a thread as covering its lines when only spaces are left out', () => {
+    expect(coversLines(threadAnchor(thread(1, 1), [line])!)).toBe(true);
+    expect(coversLines(threadAnchor(thread(5, line.length + 1), [line])!)).toBe(true);
+    expect(coversLines(threadAnchor(thread(5, 4, 12), [line, '', '  }'])!)).toBe(true);
+    expect(coversLines(threadAnchor(thread(5, 3, 12), [line, '', '  }'])!)).toBe(false);
+    expect(coversLines(threadAnchor(thread(17, 27), [line])!)).toBe(false);
+  });
+
   it('splits a range across lines', () => {
     expect(rangesByLine(['ab', 'cde', 'f'], 1, 5)).toEqual([[[1, 2]], [[0, 2]], []]);
   });
@@ -163,7 +172,7 @@ describe('comment targets', () => {
     expect(targetRange(lines, target)).toEqual({ side: 'left', start: { line: 4, offset: 1 }, end: { line: 4, offset: 2 } });
   });
 
-  it('highlights every line of a thread, whole lines included', () => {
+  it('splits the range of a thread over its lines', () => {
     expect([...anchorRanges(lines, [added, next], threadAnchor(thread(1, 1, 12), [lines[added].text, lines[next].text])!)]).toEqual([
       [added, [[0, lines[added].text.length]]],
       [next, [[0, lines[next].text.length]]],

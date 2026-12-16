@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { getDraft } from '../drafts';
 import { decodeMentions } from '../model/mentions';
 import type { Anchor } from '../model/selection';
+import { isResolved } from '../model/threads';
 import type { Comment, Person, Thread, ThreadStatus } from '../model/types';
 import type { WorkItemType } from '../model/workItems';
 import { errorMessage, formatDate, timeAgo } from '../util';
@@ -11,7 +12,6 @@ import { Markdown } from './Markdown';
 import { MarkdownEditor } from './MarkdownEditor';
 import { Menu } from './Menu';
 
-const RESOLVED: ThreadStatus[] = ['fixed', 'wontFix', 'closed', 'byDesign'];
 const CHOICES: ThreadStatus[] = ['active', 'pending', 'fixed', 'wontFix', 'closed', 'byDesign'];
 const COPIED_MS = 1500;
 const REVEAL_EVENT = 'ado-pr-diff-reveal';
@@ -259,7 +259,7 @@ function WorkItemTypes({ load, onPick }: { load(): Promise<WorkItemType[]>; onPi
 
 function PostedThread(props: ThreadViewProps) {
   const { thread, anchor, language, draftScope, onUpload, onSearchPeople, onReply, onStatus } = props;
-  const resolved = RESOLVED.includes(thread.status);
+  const resolved = isResolved(thread.status);
   const openKey = `${draftScope}|${thread.id}|${resolved ? 'resolved' : 'active'}`;
   const [open, setOpen] = useState(() => openThreads.get(openKey) ?? !resolved);
   const [replying, setReplying] = useState(() => !!getDraft(`${draftScope}|reply:${thread.id}`));
