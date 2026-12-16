@@ -23,15 +23,19 @@ export function findRanges(text: string, needle: string): Range[] {
   return ranges;
 }
 
-export function findMatches(files: Array<{ path: string; lines: Array<{ text: string }> }>, needle: string): Match[] {
-  const matches: Match[] = [];
-  if (!needle) return matches;
-  for (const file of files) {
-    for (let index = 0; index < file.lines.length; index++) {
-      if (!file.lines[index].text.toLowerCase().includes(needle)) continue;
-      matches.push({ path: file.path, index });
-      if (matches.length >= MAX_MATCHES) return matches;
-    }
+export function findMatches(files: Array<{ path: string; lines: Array<{ text: string }>; hidden?: boolean }>, needle: string): Match[] {
+  if (!needle) return [];
+  const found: Match[][] = files.map(() => []);
+  let left = MAX_MATCHES;
+  for (const hidden of [false, true]) {
+    files.forEach((file, rank) => {
+      if (!!file.hidden !== hidden) return;
+      for (let index = 0; index < file.lines.length && left > 0; index++) {
+        if (!file.lines[index].text.toLowerCase().includes(needle)) continue;
+        found[rank].push({ path: file.path, index });
+        left--;
+      }
+    });
   }
-  return matches;
+  return found.flat();
 }
