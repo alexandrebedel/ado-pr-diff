@@ -49,7 +49,20 @@ export function lineMap(from: string[], to: string[]): Int32Array | null {
   return map;
 }
 
-export type Position = Pick<Thread, 'side' | 'line' | 'endLine' | 'outdated'>;
+export type Position = Pick<Thread, 'side' | 'line' | 'startOffset' | 'endLine' | 'endOffset' | 'outdated'>;
+
+export interface TrackedLines {
+  origin: string[];
+  shown: Record<Side, string[]>;
+}
+
+const indentOf = (line = '') => line.length - line.trimStart().length;
+
+function shiftOffset(offset: number, from: string | undefined, to: string | undefined): number {
+  const before = indentOf(from);
+  const after = indentOf(to);
+  return offset > before ? offset + after - before : Math.min(offset, after + 1);
+}
 
 export function positionKey(thread: Thread): string {
   return [thread.id, thread.origin, thread.path, thread.side, thread.line, thread.endLine, thread.endOffset].join('|');
@@ -59,12 +72,12 @@ export function moveThreads(threads: Thread[], moved: ReadonlyMap<string, Positi
   return threads.flatMap((thread) => {
     if (!thread.origin) return [thread];
     const position = moved.get(positionKey(thread));
-    return position ? [{ ...thread, ...position, origin: undefined }] : [];
+    return position ? [{ ...thread, ...position, origin: undefined, written: thread }] : [];
   });
 }
 
 /** Moves a thread to the same lines in the displayed versions, its own side first, or marks it outdated. */
-export function trackThread(thread: Thread, maps: Record<Side, Int32Array | null>): Thread {
+export function trackThread(thread: Thread, maps: Record<Side, Int32Array | null>, lines: TrackedLines): Thread {
   const span = Math.max(0, thread.endLine - thread.line);
   const order: Side[] = thread.side === 'left' ? ['left', 'right'] : ['right', 'left'];
   for (const side of order) {
@@ -77,7 +90,18 @@ export function trackThread(thread: Thread, maps: Record<Side, Int32Array | null
       // A selection that ends at the start of the line after the last one.
       contiguous = next === undefined ? k === span && thread.endOffset <= 1 : next === start + k;
     }
-    if (contiguous) return { ...thread, side, line: start + 1, endLine: start + 1 + span, origin: undefined };
+    if (!contiguous) continue;
+    const shown = lines.shown[side];
+    const endsOnNextLine = span > 0 && thread.endOffset <= 1;
+    return {
+      ...thread,
+      side,
+      line: start + 1,
+      startOffset: shiftOffset(thread.startOffset, lines.origin[thread.line - 1], shown[start]),
+      endLine: start + 1 + span,
+      endOffset: endsOnNextLine ? thread.endOffset : shiftOffset(thread.endOffset, lines.origin[thread.line - 1 + span], shown[start + span]),
+      origin: undefined,
+    };
   }
   return { ...thread, origin: undefined, outdated: true };
 }

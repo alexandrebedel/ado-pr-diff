@@ -12,7 +12,7 @@ On other `dev.azure.com` pages, a small script only watches the address to know 
 
 ## What it sends
 
-Only what you do in the view: comments, replies, likes, votes, review submissions, the "viewed" state, and images you paste in a comment (uploaded as pull request attachments). All of it goes to your Azure DevOps organization on `dev.azure.com`, exactly as if you had used the native page. The extension makes no other network request.
+Only what you do in the view: comments, replies, likes, votes, review submissions, the "viewed" state, the suggested changes you commit, and images you paste in a comment (uploaded as pull request attachments). All of it goes to your Azure DevOps organization on `dev.azure.com`, exactly as if you had used the native page. The extension makes no other network request.
 
 ## What it stores on your device
 

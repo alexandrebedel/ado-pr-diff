@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
-import { AdoError } from '../ado/api';
 import type { Session } from '../ado/session';
+import { linesAt, writtenOn } from '../ado/versions';
 import type { DiffModel } from '../model/diff';
 import type { TokenLine } from '../model/highlight';
 import { initialComparison } from '../model/links';
-import { threadCommits } from '../model/tracking';
 import type { BlobContent, FileChange, Thread } from '../model/types';
 import { VISIBLE } from '../scheduler';
 import { errorMessage } from '../util';
@@ -22,24 +21,12 @@ const LOADING: CodeState = { kind: 'loading' };
 const sources = new WeakMap<Session, Map<string, Promise<CodeSource | null>>>();
 
 async function fileText(session: Session, path: string | null, commit: string): Promise<BlobContent> {
-  if (!path) return { kind: 'text', text: '' };
-  try {
-    const lines = await session.client.fileAt(path, commit);
-    return lines ? { kind: 'text', text: lines.map((line) => `${line}\n`).join('') } : { kind: 'binary' };
-  } catch (error) {
-    if (error instanceof AdoError && error.status === 404) return { kind: 'text', text: '' };
-    throw error;
-  }
+  const lines = path ? await linesAt(session, path, commit) : [];
+  return lines ? { kind: 'text', text: lines.map((line) => `${line}\n`).join('') } : { kind: 'binary' };
 }
 
 async function loadSource(session: Session, thread: Thread, language: string | null): Promise<CodeSource | null> {
-  let iterations = await session.iterations();
-  let commits = threadCommits(thread, iterations);
-  if (!commits) {
-    session.forget('iterations');
-    iterations = await session.iterations();
-    commits = threadCommits(thread, iterations);
-  }
+  const { iterations, commits } = await writtenOn(session, thread);
   if (!commits) return null;
   const changes = await session.changes(initialComparison(iterations, null));
   const change = changes.find((item) => item.path === thread.path);

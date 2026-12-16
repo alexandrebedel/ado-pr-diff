@@ -60,7 +60,8 @@
 - Edit and delete your own comments. Like a comment, with a counter.
 - The lines of an open thread are tinted, with a bar along the code. A thread written on part of a line highlights that part. Resolved threads leave their lines as they are.
 - Comments render the Markdown Azure DevOps does: tables, nested lists, task lists, foldable `<details>` sections and simple HTML. Tags it doesn't know, such as `List<string>` outside code, stay readable as text.
-- Suggestions show with syntax highlighting, as a small diff, or marked **Applied** once the code already contains them. The indentation shared by all their lines is left out of the display.
+- Suggestions show with syntax highlighting, as a small diff. They are marked **Applied** once the code contains them. The indentation shared by all their lines is left out of the display.
+- **Apply change** commits a suggestion to the source branch of an active pull request. It asks for a commit message first, and changes only the suggested lines: line endings and the rest of the file stay as they are. If the code around those lines has changed on the branch, or if the same block appears more than once in a file that changed, the suggestion is marked **Outdated** and nothing is committed. You need the right to push to the branch, and it isn't offered when the branch is in a fork.
 - Drafts of comments and replies are kept for 7 days. After a reload, the editor reopens where it was, with your text.
 
 ### Markdown editor

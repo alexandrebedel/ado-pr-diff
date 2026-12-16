@@ -7,8 +7,8 @@ export interface Layer {
   className: string;
 }
 
-const HIDDEN_CHARS = /[\r\u0085\u00AD\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/gu;
-const HAS_HIDDEN_CHARS = /[\r\u0085\u00AD\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/u;
+const HIDDEN_CHARS = /(?!\uFE0F\u20E3|(?<=\p{Extended_Pictographic})\uFE0F)[\p{Default_Ignorable_Code_Point}\x00-\x08\x0B-\x1F\x7F-\x9F\u2028\u2029\uFFF9-\uFFFB]/gu;
+const HAS_HIDDEN_CHARS = new RegExp(HIDDEN_CHARS.source, 'u');
 
 const LINE_BREAKS = new Set([0x0d, 0x85, 0x2028, 0x2029]);
 

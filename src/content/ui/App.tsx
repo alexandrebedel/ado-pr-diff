@@ -62,6 +62,7 @@ const NO_ISSUES: BuildIssue[] = [];
 const BUILD_REFRESH_MS = 60_000;
 const UPDATE_CHECK_MS = 60_000;
 const UPDATE_GAP_MS = 30_000;
+const COMMIT_SETTLE_MS = 3000;
 const TOAST_MS = 4000;
 const MAX_FILES = 3000;
 
@@ -666,6 +667,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
 
   const latestIteration = iterations[iterations.length - 1]?.id;
   latestRef.current = latestIteration ?? 0;
+  const checkUpdates = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!pr?.active) return;
@@ -682,6 +684,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
         () => undefined,
       );
     };
+    checkUpdates.current = () => check(true);
     const poll = () => check();
     const timer = window.setInterval(poll, UPDATE_CHECK_MS);
     const unwatch = watchNativeNewChanges(() => check(true));
@@ -689,6 +692,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     window.addEventListener('focus', poll);
     return () => {
       alive = false;
+      checkUpdates.current = null;
       unwatch();
       clearInterval(timer);
       document.removeEventListener('visibilitychange', poll);
@@ -702,6 +706,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     if (!fresh) return;
     const target = fresh[fresh.length - 1].id;
     const base = all ? 0 : latestIteration ?? 0;
+    session.forget('iterations');
     setIterations(fresh);
     setFresh(null);
     changeComparison({ base, target });
@@ -711,6 +716,11 @@ export function App({ route, session, theme, onExit }: AppProps) {
     if (fresh) dismissedRef.current = fresh[fresh.length - 1].id;
     setFresh(null);
   };
+
+  const checkAfterCommit = useCallback(() => {
+    session.forget('iterations');
+    setTimeout(() => checkUpdates.current?.(), COMMIT_SETTLE_MS);
+  }, [session]);
 
   const latestSource = (iterations[iterations.length - 1]?.sourceCommit ?? '').toLowerCase();
 
@@ -1020,11 +1030,13 @@ export function App({ route, session, theme, onExit }: AppProps) {
                     pr={pr}
                     route={route}
                     comparison={comparison}
+                    session={session}
                     focused={focused === file.path}
                     expandTick={expandRequest?.path === file.path ? expandRequest.tick : 0}
                     onViewed={markViewed}
                     onThreadAdded={addThread}
                     onThreadUpdated={updateThread}
+                    onCommitted={checkAfterCommit}
                     reviewing={pending.length > 0}
                     onReview={addPending}
                     onDiscardPending={discardPending}
