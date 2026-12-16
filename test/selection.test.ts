@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeDiff } from '../src/content/model/diff';
 import {
+  anchorRanges,
   appliedRange,
   applySuggestion,
   lineTarget,
@@ -160,6 +161,14 @@ describe('comment targets', () => {
   it('uses the old line numbers on the left side', () => {
     const target = resolveTarget(lines, 'left', { index: closing, offset: 0 }, { index: closing, offset: 1 })!;
     expect(targetRange(lines, target)).toEqual({ side: 'left', start: { line: 4, offset: 1 }, end: { line: 4, offset: 2 } });
+  });
+
+  it('highlights every line of a thread, whole lines included', () => {
+    expect([...anchorRanges(lines, [added, next], threadAnchor(thread(1, 1, 12), [lines[added].text, lines[next].text])!)]).toEqual([
+      [added, [[0, lines[added].text.length]]],
+      [next, [[0, lines[next].text.length]]],
+    ]);
+    expect([...anchorRanges(lines, [added], threadAnchor(thread(9, 17), [lines[added].text])!)]).toEqual([[added, [[8, 16]]]]);
   });
 
   it('comments on the whole line without highlighting it', () => {

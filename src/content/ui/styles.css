@@ -1176,15 +1176,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.found {
-  background: color-mix(in srgb, var(--attention) 35%, transparent);
-  border-radius: 2px;
-}
-
-.found.current {
-  background: color-mix(in srgb, var(--attention) 75%, transparent);
-}
-
 tr.revealed td {
   animation: revealed 1.6s ease-out;
 }
@@ -1397,6 +1388,17 @@ td.code.del .x {
 td.code .cr {
   background: var(--range);
   box-shadow: inset 0 -2px 0 var(--range-line);
+}
+
+td.code .found,
+td.code .x.found {
+  background: color-mix(in srgb, var(--attention) 35%, transparent);
+  border-radius: 2px;
+}
+
+td.code .found.current,
+td.code .x.found.current {
+  background: color-mix(in srgb, var(--attention) 75%, transparent);
 }
 
 td.num[title]:hover {

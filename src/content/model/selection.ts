@@ -155,11 +155,8 @@ export function targetText(lines: DiffLine[], target: CommentTarget): string {
   return anchor.text.slice(anchor.start, anchor.end);
 }
 
-export function targetRanges(lines: DiffLine[], target: CommentTarget): Map<number, Range[]> {
-  const indexes = targetIndexes(lines, target);
-  const anchor = targetAnchor(lines, target);
+export function anchorRanges(lines: DiffLine[], indexes: number[], anchor: Anchor): Map<number, Range[]> {
   const ranges = new Map<number, Range[]>();
-  if (!isPartial(anchor)) return ranges;
   rangesByLine(
     indexes.map((i) => lines[i].text),
     anchor.start,
@@ -168,6 +165,11 @@ export function targetRanges(lines: DiffLine[], target: CommentTarget): Map<numb
     if (list.length) ranges.set(indexes[k], list);
   });
   return ranges;
+}
+
+export function targetRanges(lines: DiffLine[], target: CommentTarget): Map<number, Range[]> {
+  const anchor = targetAnchor(lines, target);
+  return isPartial(anchor) ? anchorRanges(lines, targetIndexes(lines, target), anchor) : new Map();
 }
 
 export function targetRange(lines: DiffLine[], target: CommentTarget): CommentRange | null {

@@ -6,9 +6,8 @@ import { spanIndexes } from '../model/links';
 import { findRanges } from '../model/search';
 import type { TokenLine } from '../model/highlight';
 import {
-  isPartial,
+  anchorRanges,
   lineTarget,
-  rangesByLine,
   resolveTarget,
   targetRange,
   targetAnchor,
@@ -38,10 +37,12 @@ const MAX_PINNED_LINK = 400;
 const LINK_HINT = 'Copy a link to this line (Shift+click for a range)';
 const NO_TARGETS: CommentTarget[] = [];
 const NO_EXPANSION = new Map<number, Expansion>();
+const NO_RANGES: Range[] = [];
 
 type HunkItem = Extract<LayoutItem, { type: 'hunk' }>;
 type Direction = 'up' | 'down' | 'all';
 type Row = { type: 'hunk'; item: HunkItem } | { type: 'line'; index: number } | { type: 'pair'; left: number | null; right: number | null };
+type SideRanges = Record<Side, Map<number, Range[]>>;
 
 interface Placement {
   byIndex: Map<number, Thread[]>;
@@ -193,7 +194,7 @@ interface View {
   showThreads: boolean;
   placement: Placement;
   composers: CommentTarget[];
-  commentRanges: Map<number, Range[]>;
+  commentRanges: SideRanges;
   query: string;
   current: number | null;
   annotations: Map<number, BuildIssue[]>;
@@ -216,10 +217,17 @@ function lineTokens(view: View, index: number, side: 'old' | 'new'): TokenLine {
   return (line.newNo !== null && view.newTokens?.[line.newNo - 1]) || plain(line.text);
 }
 
-function layers(view: View, index: number, withMarks: boolean): Layer[] {
+function commentRangesAt(view: View, index: number, side: Side): Range[] {
+  if (view.split) return view.commentRanges[side].get(index) ?? NO_RANGES;
+  const left = view.commentRanges.left.get(index);
+  const right = view.commentRanges.right.get(index);
+  return left && right ? [...left, ...right] : (left ?? right ?? NO_RANGES);
+}
+
+function layers(view: View, index: number, side: Side, withMarks: boolean): Layer[] {
   return [
     { ranges: withMarks ? view.model.lines[index].marks ?? [] : [], className: 'x' },
-    { ranges: view.commentRanges.get(index) ?? [], className: 'cr' },
+    { ranges: commentRangesAt(view, index, side), className: 'cr' },
     { ranges: findRanges(view.model.lines[index].text, view.query), className: index === view.current ? 'found current' : 'found' },
   ];
 }
@@ -307,7 +315,7 @@ function cell(view: View, index: number, side: 'left' | 'right', withMarks: bool
   const line = view.model.lines[index];
   return (
     <td class={`code ${line.kind}${linked ? ' linked' : ''}`} data-sign={SIGN[line.kind]} data-i={index} data-side={view.split ? side : undefined}>
-      {renderTokens(lineTokens(view, index, side === 'left' ? 'old' : 'new'), layers(view, index, withMarks))}
+      {renderTokens(lineTokens(view, index, side === 'left' ? 'old' : 'new'), layers(view, index, side, withMarks))}
     </td>
   );
 }
@@ -518,22 +526,19 @@ function DiffBodyImpl(p: DiffBodyProps) {
   }, [limit, total, root]);
 
   const commentRanges = useMemo(() => {
-    const ranges = new Map<number, Range[]>();
-    const add = (index: number, list: Range[]) => {
-      if (list.length) ranges.set(index, [...(ranges.get(index) ?? []), ...list]);
+    const ranges: SideRanges = { left: new Map(), right: new Map() };
+    const add = (side: Side, found: Map<number, Range[]>) => {
+      for (const [index, list] of found) ranges[side].set(index, [...(ranges[side].get(index) ?? []), ...list]);
     };
     if (p.showThreads) {
-      for (const [id, anchor] of placement.anchors) {
-        if (!isPartial(anchor)) continue;
-        const indexes = placement.covered.get(id) ?? [];
-        rangesByLine(
-          indexes.map((index) => p.model.lines[index].text),
-          anchor.start,
-          anchor.end,
-        ).forEach((list, k) => add(indexes[k], list));
+      for (const threads of placement.byIndex.values()) {
+        for (const thread of threads) {
+          const anchor = placement.anchors.get(thread.id);
+          if (anchor && thread.side !== 'file') add(thread.side, anchorRanges(p.model.lines, placement.covered.get(thread.id) ?? [], anchor));
+        }
       }
     }
-    for (const target of composers) for (const [index, list] of targetRanges(p.model.lines, target)) add(index, list);
+    for (const target of composers) add(target.side, targetRanges(p.model.lines, target));
     return ranges;
   }, [placement, p.model, p.showThreads, composers]);
 
@@ -622,7 +627,7 @@ function DiffBodyImpl(p: DiffBodyProps) {
     if (c !== undefined) signatures[c] += `${index}${text}`;
   };
   if (p.showThreads) for (const [index, threads] of placement.byIndex) mark(index, `t${threads.map((t) => `${t.id}.${t.status}.${t.comments.length}`).join(',')};`);
-  for (const [index, list] of commentRanges) mark(index, `r${index}:${list.join(',')};`);
+  for (const [side, found] of Object.entries(commentRanges)) for (const [index, list] of found) mark(index, `r${side}${index}:${list.join(',')};`);
   for (const target of composers) mark(target.end.index, `c${target.side}${target.end.index}:${target.start.index}.${target.start.offset}.${target.end.offset};`);
   if (p.query) p.model.lines.forEach((line, index) => line.text.toLowerCase().includes(p.query) && mark(index, `q${p.query};`));
   if (p.currentIndex !== null) mark(p.currentIndex, 'cur;');
