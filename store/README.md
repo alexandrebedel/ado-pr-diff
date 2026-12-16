@@ -17,6 +17,8 @@ ADO PR Diff replaces the Files tab of Azure DevOps pull requests with a GitHub-s
 • A file tree that keeps up: filter by name or extension, hide viewed files. The "Viewed" checkbox stays in sync with Azure DevOps.
 • Compare any updates: one update, a range, or all changes. A banner tells you when the author pushes something new.
 • Comment like on GitHub: inline threads, a Markdown editor with preview, code suggestions, @ mentions, and drafts that survive a reload.
+• Apply a code suggestion in one commit, straight from the conversation.
+• The same comment threads in the Overview tab, with the code they were written on.
 • Batch your review: "Start a review", then submit every comment with your vote in one go.
 • Build results on the lines: errors and warnings from the PR build show up where they happen.
 • Search the whole PR: Ctrl+F also finds matches in collapsed context and in files not rendered yet.
@@ -50,7 +52,7 @@ Not affiliated with Microsoft or GitHub.
 **Single purpose**
 
 ```text
-Shows Azure DevOps pull request changes in a GitHub-style "Files changed" view, in place of the native Files tab, and lets the user review them there.
+Shows Azure DevOps pull request changes in a GitHub-style "Files changed" view, in place of the native Files tab, shows the comment threads of the Overview tab the same way, and lets the user review them there.
 ```
 
 **Permission justifications**
@@ -59,7 +61,7 @@ Shows Azure DevOps pull request changes in a GitHub-style "Files changed" view, 
 |---|---|
 | `storage` | `Saves the user's display preferences (layout, filters, file tree), comment drafts and the comments of a review in progress, on the device.` |
 | `scripting` | `When the user opens a pull request on dev.azure.com, the background script injects the view into that tab. On other dev.azure.com pages, only the small loader declared in the manifest runs, to detect pull requests.` |
-| Host permission | `The extension runs on dev.azure.com pages to detect pull requests, and reads and writes pull request data (files, comments, votes) through the Azure DevOps REST API with the user's existing session. No other host is contacted.` |
+| Host permission | `The extension runs on dev.azure.com pages to detect pull requests, and reads and writes pull request data (files, comments, votes, suggested changes the user commits) through the Azure DevOps REST API with the user's existing session. No other host is contacted.` |
 
 **Remote code**: No, I am not using remote code. (The web workers run code from the package itself.)
 
@@ -75,7 +77,7 @@ Then tick the three certifications: data isn't sold to third parties, isn't used
 ## Test instructions
 
 ```text
-No account or setup in the extension itself. It needs an Azure DevOps account: open any pull request on dev.azure.com and go to the Files tab. The "ADO view" button in the toolbar brings back the native view.
+No account or setup in the extension itself. It needs an Azure DevOps account: open any pull request on dev.azure.com and go to the Files tab. The "ADO view" button in the toolbar brings back the native view. The comment threads of the Overview tab are replaced too, with their own "ADO view" button next to the activity filter.
 ```
 
 ## Distribution
