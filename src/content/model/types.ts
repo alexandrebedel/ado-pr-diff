@@ -74,6 +74,7 @@ export interface Comment {
   date: string;
   likes: string[];
   likedBy: string[];
+  automated?: boolean;
 }
 
 export type Side = 'left' | 'right';

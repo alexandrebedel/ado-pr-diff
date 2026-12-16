@@ -1,6 +1,6 @@
 # Features
 
-[Reading the diff](#reading-the-diff) · [File tree](#file-tree) · [Comparing updates](#comparing-updates) · [Links to lines](#links-to-lines) · [Search](#search) · [Comments](#comments) · [Reviews](#reviews) · [Build results](#build-results) · [Keyboard shortcuts](#keyboard-shortcuts)
+[Reading the diff](#reading-the-diff) · [File tree](#file-tree) · [Comparing updates](#comparing-updates) · [Links to lines](#links-to-lines) · [Search](#search) · [Comments](#comments) · [Overview tab](#overview-tab) · [Reviews](#reviews) · [Build results](#build-results) · [Keyboard shortcuts](#keyboard-shortcuts)
 
 ## Reading the diff
 
@@ -59,6 +59,7 @@
 - Comment on a whole file with the **+** button in its header. The thread shows at the top of the file.
 - Edit and delete your own comments. Like a comment, with a counter.
 - The lines of an open thread are tinted, with a bar along the code. A thread written on part of a line highlights that part. Resolved threads leave their lines as they are.
+- Comments render the Markdown Azure DevOps does: tables, nested lists, task lists, foldable `<details>` sections and simple HTML. Tags it doesn't know, such as `List<string>` outside code, stay readable as text.
 - Suggestions show with syntax highlighting, as a small diff, or marked **Applied** once the code already contains them. The indentation shared by all their lines is left out of the display.
 - Drafts of comments and replies are kept for 7 days. After a reload, the editor reopens where it was, with your text.
 
@@ -70,6 +71,15 @@
 - Suggest a code change for the commented line.
 - Attach files by pasting, dragging and dropping, or clicking. They're stored as pull request attachments.
 - `@` mentions with suggestions for people and groups in your organization. Mentions show as names while you write and in threads, and Azure DevOps notifies the people mentioned.
+
+## Overview tab
+
+- The comment threads of the Overview tab use the same blocks as the diff: status menu, replies, **Reply and resolve**, suggestions, likes, link and work item. Everything else on the page stays native.
+- A thread on a file shows the code it was written on, in the version it was written on, with its lines tinted. The arrows above the excerpt show more lines.
+- The file name opens the thread in the Files tab. Comments without a file are marked **General comment**.
+- Resolved threads start folded to one line. Closed messages posted by a service account, such as a build, start open: they inform more than they discuss.
+- **ADO view**, next to the activity filter, brings the native comments back, and **GitHub view** shows the blocks again. The choice is remembered, separately from the one for the Files tab.
+- A thread the extension can't read keeps its native block.
 
 ## Reviews
 

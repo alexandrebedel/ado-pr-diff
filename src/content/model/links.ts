@@ -47,6 +47,7 @@ export function pullRequestLink(route: PrRoute): string {
 }
 
 export function threadLink(route: PrRoute, path: string, threadId: number): string {
+  if (!path) return `${pullRequestLink(route)}?discussionId=${threadId}`;
   return `${pullRequestLink(route)}?_a=files&path=${encodeURIComponent(path).replace(/%2F/g, '/')}&discussionId=${threadId}`;
 }
 

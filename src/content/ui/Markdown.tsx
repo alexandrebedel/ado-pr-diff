@@ -3,7 +3,7 @@ import { useMemo } from 'preact/hooks';
 import { computeDiff } from '../model/diff';
 import { languageForFence } from '../model/highlight';
 import { commonIndent, cutTokens, shiftRanges } from '../model/indent';
-import { isAttachmentUrl, parseMarkdown, type Block, type Inline } from '../model/markdown';
+import { isAttachmentUrl, parseMarkdown, type ElementNode, type Node } from '../model/markdown';
 import { appliedRange, applySuggestion, isPartial, rangesByLine, type Anchor } from '../model/selection';
 import { Icon } from './icons';
 import { useTokens } from './snippets';
@@ -13,45 +13,7 @@ const SIGN = { add: '+', del: '-', ctx: ' ' } as const;
 interface RenderContext {
   language: string | null;
   anchor: Anchor | null;
-}
-
-function renderInline(nodes: Inline[]) {
-  return nodes.map((node, index) => {
-    switch (node.type) {
-      case 'text':
-        return node.value;
-      case 'code':
-        return <code key={index}>{node.value}</code>;
-      case 'strong':
-        return <strong key={index}>{node.value}</strong>;
-      case 'em':
-        return <em key={index}>{node.value}</em>;
-      case 'link':
-        return (
-          <a key={index} href={node.href} target="_blank" rel="noreferrer noopener">
-            {node.label}
-          </a>
-        );
-      case 'image':
-        return isAttachmentUrl(node.src) ? (
-          <img key={index} src={node.src} alt={node.alt} loading="lazy" />
-        ) : (
-          <a key={index} href={node.src} target="_blank" rel="noreferrer noopener">
-            {node.alt || 'image'}
-          </a>
-        );
-      case 'mention':
-        return (
-          <span key={index} class="mention">
-            @{node.name}
-          </span>
-        );
-    }
-  });
-}
-
-function renderLines(lines: Inline[][]) {
-  return lines.flatMap((line, index) => (index ? [<br key={`br${index}`} />, ...renderInline(line)] : renderInline(line)));
+  linked: boolean;
 }
 
 function AnchorRows({ lines, language, kind, range, className }: { lines: string[]; language: string | null; kind: 'add' | 'ctx'; range: [number, number] | null; className: string }) {
@@ -114,41 +76,106 @@ function CodeBlock({ value, language }: { value: string; language: string | null
   );
 }
 
-function renderBlock(block: Block, index: number, context: RenderContext) {
-  switch (block.type) {
-    case 'p':
-      return <p key={index}>{renderLines(block.lines)}</p>;
-    case 'pre':
-      if (block.lang === 'suggestion') {
-        return (
-          <div key={index} class="suggestion">
-            <p class="suggestion-title">
-              <Icon name="fileDiff" />
-              Suggested change
-              {appliedRange(context.anchor, block.value) && <span class="applied">Applied</span>}
-            </p>
-            <table class="diff sdiff">
-              <tbody>
-                <SuggestionRows value={block.value} context={context} />
-              </tbody>
-            </table>
-          </div>
-        );
-      }
-      return <CodeBlock key={index} value={block.value} language={languageForFence(block.lang) ?? null} />;
-    case 'quote':
-      return <blockquote key={index}>{renderLines(block.lines)}</blockquote>;
-    case 'heading':
+function Suggestion({ value, context }: { value: string; context: RenderContext }) {
+  return (
+    <div class="suggestion">
+      <p class="suggestion-title">
+        <Icon name="fileDiff" />
+        Suggested change
+        {appliedRange(context.anchor, value) && <span class="applied">Applied</span>}
+      </p>
+      <table class="diff sdiff">
+        <tbody>
+          <SuggestionRows value={value} context={context} />
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function renderElement(node: ElementNode, key: number, context: RenderContext) {
+  const Tag = node.tag;
+  const children = renderNodes(node.children, context);
+  switch (node.tag) {
+    case 'table':
       return (
-        <p key={index} class="md-heading">
-          {renderInline(block.content)}
-        </p>
+        <div key={key} class="md-table">
+          <table>{children}</table>
+        </div>
       );
-    case 'list': {
-      const items = block.items.map((item, i) => <li key={i}>{renderInline(item)}</li>);
-      return block.ordered ? <ol key={index}>{items}</ol> : <ul key={index}>{items}</ul>;
+    case 'ol':
+      return (
+        <ol key={key} start={node.start}>
+          {children}
+        </ol>
+      );
+    case 'details':
+      return (
+        <details key={key} open={node.open}>
+          {children}
+        </details>
+      );
+    case 'th':
+    case 'td': {
+      const Cell = node.tag;
+      return (
+        <Cell key={key} colSpan={node.colSpan} rowSpan={node.rowSpan} style={node.align && { textAlign: node.align }}>
+          {children}
+        </Cell>
+      );
     }
+    default:
+      return (
+        <Tag key={key} style={node.align && { textAlign: node.align }}>
+          {children}
+        </Tag>
+      );
   }
+}
+
+function renderNode(node: Node, key: number, context: RenderContext): ComponentChildren {
+  switch (node.type) {
+    case 'text':
+      return node.value;
+    case 'code':
+      return <code key={key}>{node.value}</code>;
+    case 'break':
+      return <br key={key} />;
+    case 'rule':
+      return <hr key={key} />;
+    case 'task':
+      return <input key={key} class="md-task" type="checkbox" checked={node.done} disabled />;
+    case 'fence':
+      if (node.lang === 'suggestion') return <Suggestion key={key} value={node.value} context={context} />;
+      return <CodeBlock key={key} value={node.value} language={languageForFence(node.lang) ?? null} />;
+    case 'mention':
+      return (
+        <span key={key} class="mention">
+          @{node.name}
+        </span>
+      );
+    case 'image':
+      if (isAttachmentUrl(node.src)) return <img key={key} src={node.src} alt={node.alt} loading="lazy" />;
+      if (context.linked) return node.alt || 'image';
+      return (
+        <a key={key} href={node.src} target="_blank" rel="noreferrer noopener">
+          {node.alt || 'image'}
+        </a>
+      );
+    case 'link':
+      if (context.linked) return renderNodes(node.children, context);
+      return (
+        <a key={key} href={node.href} target="_blank" rel="noreferrer noopener">
+          {renderNodes(node.children, { ...context, linked: true })}
+        </a>
+      );
+    case 'element':
+      return renderElement(node, key, context);
+  }
+}
+
+function renderNodes(nodes: Node[], context: RenderContext): ComponentChildren[] {
+  return nodes.map((node, index) => renderNode(node, index, context));
 }
 
 interface MarkdownProps {
@@ -159,7 +186,6 @@ interface MarkdownProps {
 }
 
 export function Markdown({ source, mentions, language = null, anchor = null }: MarkdownProps) {
-  const blocks = useMemo(() => parseMarkdown(source, mentions), [source, mentions]);
-  const context = { language, anchor };
-  return <div class="md">{blocks.map((block, index) => renderBlock(block, index, context))}</div>;
+  const nodes = useMemo(() => parseMarkdown(source, mentions), [source, mentions]);
+  return <div class="md">{renderNodes(nodes, { language, anchor, linked: false })}</div>;
 }

@@ -1,18 +1,25 @@
 import { render } from 'preact';
+import { nativeCards, nativeFilters } from './ado/feed';
 import { parsePrRoute, routeKey } from './ado/route';
 import { sessionFor, type Session } from './ado/session';
-import { installEarlyStyle, NATIVE_SPLITTER, NATIVE_TOOLBAR, setMode, setView } from './early';
+import { HOST_ATTRIBUTE, installEarlyStyle, NATIVE_SPLITTER, NATIVE_TOOLBAR, setMode, setView, THREAD_HOST } from './early';
 import type { PrRoute } from './model/types';
 import { loadEnabled, saveEnabled } from './settings';
 import { App } from './ui/App';
 import { ErrorBoundary } from './ui/ErrorBoundary';
+import { Overview, type OverviewSlot } from './ui/Overview';
 import css from './ui/styles.css';
 import { errorMessage } from './util';
 
-const HOST_ATTRIBUTE = 'data-ado-pr-diff';
 const STATUS_ATTRIBUTE = 'data-ado-pr-diff-status';
 const SHADOW_MODE: ShadowRootMode = __DEV__ ? 'open' : 'closed';
 const WAIT_LIMIT_MS = 8000;
+
+interface Island {
+  host: HTMLElement;
+  slot: HTMLElement;
+  look: string;
+}
 
 const waits = new Map<'splitter' | 'toolbar', { key: string; since: number }>();
 
@@ -21,7 +28,11 @@ let mountPoint: HTMLElement | null = null;
 let mountedKey = '';
 let mounted: { route: PrRoute; session: Session; theme: 'light' | 'dark' } | null = null;
 let enabled = true;
-let pill: { host: HTMLElement; slot: HTMLElement; look: string } | null = null;
+let overviewEnabled = true;
+let overview: { key: string; root: HTMLElement; slots: OverviewSlot[]; look: string } | null = null;
+let pill: Island | null = null;
+let overviewSwitch: Island | null = null;
+let followedLink = '';
 let retired = false;
 const stops: Array<() => void> = [];
 
@@ -79,6 +90,8 @@ function retire() {
   retired = true;
   for (const stop of stops.splice(0)) stop();
   removePill();
+  removeOverview();
+  removeOverviewSwitch();
   setMode(false);
   setStatus('retired');
   unmount();
@@ -132,22 +145,109 @@ function mount(target: HTMLElement, route: PrRoute) {
   setStatus('mounted');
 }
 
-function createPill() {
+function createIsland(kind: string, flex = 'none'): Island {
   const element = document.createElement('div');
-  element.setAttribute(HOST_ATTRIBUTE, 'pill');
-  element.style.cssText = 'flex: none;';
+  element.setAttribute(HOST_ATTRIBUTE, kind);
+  element.style.flex = flex;
   const shadow = element.attachShadow({ mode: SHADOW_MODE });
   attachStyles(shadow);
+  isolateKeys(shadow);
   const slot = document.createElement('div');
   shadow.appendChild(slot);
   return { host: element, slot, look: '' };
 }
 
+function removeIsland(island: Island | null): null {
+  if (island) {
+    render(null, island.slot);
+    island.host.remove();
+  }
+  return null;
+}
+
 function removePill() {
-  if (!pill) return;
-  render(null, pill.slot);
-  pill.host.remove();
-  pill = null;
+  pill = removeIsland(pill);
+}
+
+function removeOverviewSwitch() {
+  overviewSwitch = removeIsland(overviewSwitch);
+}
+
+function showOverviewSwitch() {
+  const filters = nativeFilters();
+  if (!filters) {
+    removeOverviewSwitch();
+    return;
+  }
+  overviewSwitch ??= createIsland('switch');
+  const theme = detectTheme();
+  const look = `${theme} ${overviewEnabled}`;
+  if (overviewSwitch.look !== look) {
+    overviewSwitch.look = look;
+    render(
+      <div class="root switch overview-switch" data-theme={theme}>
+        <button class="btn" title={overviewEnabled ? 'Show the Azure DevOps comments' : 'Show the GitHub-style comments'} onClick={toggleOverview}>
+          {overviewEnabled ? 'ADO view' : 'GitHub view'}
+        </button>
+      </div>,
+      overviewSwitch.slot,
+    );
+  }
+  if (filters.firstElementChild !== overviewSwitch.host) filters.prepend(overviewSwitch.host);
+}
+
+function removeOverview() {
+  if (!overview) return;
+  const { root, slots } = overview;
+  overview = null;
+  render(null, root);
+  for (const slot of slots) slot.host.remove();
+}
+
+function slotFor(id: number, card: HTMLElement, signature: string, known: OverviewSlot | undefined): OverviewSlot {
+  if (known && known.card === card && known.host.parentElement === card) return known.signature === signature ? known : { ...known, signature };
+  const { host, slot } = createIsland(THREAD_HOST, '1 1 0');
+  card.appendChild(host);
+  return { id, card, host, content: slot, signature };
+}
+
+function showOverview(route: PrRoute) {
+  if (!document.body) return;
+  const key = routeKey(route);
+  if (overview && overview.key !== key) removeOverview();
+  overview ??= { key, root: document.createElement('div'), slots: [], look: '' };
+  const known = new Map(overview.slots.map((slot) => [slot.id, slot]));
+  const slots: OverviewSlot[] = [];
+  const taken = new Set<number>();
+  for (const card of nativeCards()) {
+    if (taken.has(card.id)) continue;
+    taken.add(card.id);
+    slots.push(slotFor(card.id, card.element, card.signature, known.get(card.id)));
+  }
+  const kept = new Set(slots.map((slot) => slot.host));
+  const gone = overview.slots.filter((slot) => !kept.has(slot.host));
+  const theme = detectTheme();
+  const link = `${key}|${route.discussion}`;
+  const linked = link === followedLink ? null : route.discussion;
+  const look = `${theme} ${linked ?? ''}`;
+  const changed = look !== overview.look || slots.length !== overview.slots.length || slots.some((slot, index) => slot !== overview?.slots[index]);
+  if (!changed) return;
+  overview.slots = slots;
+  overview.look = look;
+  render(
+    <Overview
+      key={key}
+      route={route}
+      session={sessionFor(route)}
+      theme={theme}
+      slots={slots}
+      linked={linked}
+      onLinkFollowed={() => (followedLink = link)}
+      onError={report}
+    />,
+    overview.root,
+  );
+  for (const slot of gone) slot.host.remove();
 }
 
 function showPill(route: PrRoute | null) {
@@ -158,7 +258,7 @@ function showPill(route: PrRoute | null) {
     removePill();
     return;
   }
-  pill ??= createPill();
+  pill ??= createIsland('pill');
   const theme = detectTheme();
   const look = `${theme} ${floating}`;
   if (pill.look !== look) {
@@ -186,16 +286,29 @@ function waitedTooLong(what: 'splitter' | 'toolbar', key: string): boolean {
   return Date.now() - wait.since > WAIT_LIMIT_MS;
 }
 
+function syncOverview(route: PrRoute | null) {
+  if (route?.tab !== 'overview') {
+    followedLink = '';
+    removeOverview();
+    removeOverviewSwitch();
+    return;
+  }
+  showOverviewSwitch();
+  if (overviewEnabled) showOverview(route);
+  else removeOverview();
+}
+
 function sync() {
   const route = parsePrRoute(location.href);
   if (route && enabled) sessionFor(route).preload();
+  syncOverview(route);
   const onFiles = route !== null && route.tab === 'files';
   if (!route || !onFiles || !enabled) {
     waits.delete('splitter');
     setMode(route !== null && enabled);
     unmount();
     showPill(onFiles && !enabled ? route : null);
-    setStatus(onFiles ? 'disabled' : 'idle');
+    setStatus(onFiles ? 'disabled' : overview ? 'overview' : 'idle');
     return;
   }
   showPill(null);
@@ -233,13 +346,19 @@ function schedule() {
 
 function disable() {
   enabled = false;
-  saveEnabled(false);
+  saveEnabled('enabled', false);
   schedule();
 }
 
 function enable() {
   enabled = true;
-  saveEnabled(true);
+  saveEnabled('enabled', true);
+  schedule();
+}
+
+function toggleOverview() {
+  overviewEnabled = !overviewEnabled;
+  saveEnabled('overviewEnabled', overviewEnabled);
   schedule();
 }
 
@@ -247,10 +366,10 @@ function start() {
   installEarlyStyle();
   setMode(parsePrRoute(location.href) !== null);
   setStatus('loaded');
-  void loadEnabled()
-    .catch(() => true)
-    .then((value) => {
-      enabled = value;
+  void Promise.all([loadEnabled('enabled').catch(() => true), loadEnabled('overviewEnabled').catch(() => true)])
+    .then(([files, conversations]) => {
+      enabled = files;
+      overviewEnabled = conversations;
       const observer = new MutationObserver(schedule);
       observer.observe(document.documentElement, { childList: true, subtree: true });
       const scheme = matchMedia('(prefers-color-scheme: dark)');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isResolved, threadPlace } from '../src/content/model/threads';
+import { isResolved, opensByDefault, threadPlace } from '../src/content/model/threads';
 import type { Thread, ThreadStatus } from '../src/content/model/types';
 
 describe('isResolved', () => {
@@ -8,6 +8,24 @@ describe('isResolved', () => {
     const open: ThreadStatus[] = ['active', 'pending', 'unknown'];
     expect(resolved.every(isResolved)).toBe(true);
     expect(open.some(isResolved)).toBe(false);
+  });
+});
+
+describe('opensByDefault', () => {
+  const thread = (status: ThreadStatus, path: string, automated: boolean[]) =>
+    ({ status, path, comments: automated.map((value) => ({ automated: value })) }) as unknown as Thread;
+
+  it('folds resolved conversations only', () => {
+    expect(opensByDefault(thread('active', '', [false]))).toBe(true);
+    expect(opensByDefault(thread('fixed', '', [false]))).toBe(false);
+    expect(opensByDefault(thread('closed', '', [false]))).toBe(false);
+  });
+
+  it('shows the closed general messages of service accounts', () => {
+    expect(opensByDefault(thread('closed', '', [true]))).toBe(true);
+    expect(opensByDefault(thread('fixed', '', [true]))).toBe(false);
+    expect(opensByDefault(thread('closed', '/a.cs', [true]))).toBe(false);
+    expect(opensByDefault(thread('closed', '', [true, false]))).toBe(false);
   });
 });
 
@@ -35,6 +53,10 @@ describe('threadPlace', () => {
     expect(threadPlace(thread({ endLine: 6 }), false)).toBe('Lines 4–6');
     expect(threadPlace(thread({ endLine: 6, endOffset: 1 }), false)).toBe('Lines 4–5');
     expect(threadPlace(thread({ endLine: 5, endOffset: 1 }), false)).toBeNull();
+  });
+
+  it('has no place for a general comment', () => {
+    expect(threadPlace(thread({ path: '', side: 'file', line: 0, endLine: 0 }), true)).toBeNull();
   });
 
   it('tells file threads and outdated lines apart', () => {

@@ -77,18 +77,20 @@ export function watchSettings(onChange: (settings: Settings) => void): () => voi
   };
 }
 
-export async function loadEnabled(): Promise<boolean> {
+export type ViewSwitch = 'enabled' | 'overviewEnabled';
+
+export async function loadEnabled(view: ViewSwitch): Promise<boolean> {
   try {
-    const stored = await chrome.storage.local.get('enabled');
-    return stored.enabled !== false;
+    const stored = await chrome.storage.local.get(view);
+    return stored[view] !== false;
   } catch {
     return true;
   }
 }
 
-export function saveEnabled(enabled: boolean): void {
+export function saveEnabled(view: ViewSwitch, enabled: boolean): void {
   try {
-    void chrome.storage.local.set({ enabled }).catch(() => undefined);
+    void chrome.storage.local.set({ [view]: enabled }).catch(() => undefined);
   } catch {
     return;
   }

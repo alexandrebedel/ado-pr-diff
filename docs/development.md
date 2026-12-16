@@ -52,9 +52,9 @@ window.postMessage({ type: 'ado-pr-diff:reload' }, '*')
 | `src/loader.ts` | The only script on every `dev.azure.com` page (2.1 KB). It watches the URL and, on a pull request, hides the native view and asks for the view to be injected. |
 | `src/background.ts` | Service worker (background script on Firefox). Injects `content.js` into the tab when the loader asks, and serves the file cache. |
 | `src/cache/` | File cache: cleanup rules (tested) and IndexedDB storage. |
-| `src/content/index.tsx` | Detects the Files tab (single-page navigation) and mounts the view in a shadow DOM, in place of the native tree and diff. |
-| `src/content/ado/` | Azure DevOps REST API: pull request, updates, changes, file contents (blobs, in ZIP batches), comment threads, "viewed" state. A session per pull request starts loading as soon as the URL points to one. |
+| `src/content/index.tsx` | Detects the tab (single-page navigation). On Files, mounts the view in a shadow DOM, in place of the native tree and diff. On Overview, adds one shadow DOM per native comment card and hides the card's own content once its thread is rendered. |
+| `src/content/ado/` | Azure DevOps REST API: pull request, updates, changes, file contents (blobs, in ZIP batches), comment threads, "viewed" state. `feed.ts` finds the comment cards of the native Overview tab. A session per pull request starts loading as soon as the URL points to one. |
 | `src/content/scheduler.ts` | Priority queue for work: what's on screen first, then nearby files, then the background (statistics), in 8 ms slices. |
 | `src/worker/`, `src/content/offload.ts` | Highlighting, diffing and statistics in two web workers, created from a blob (allowed by the Azure DevOps CSP), with the same priorities. Code blocks in comments are highlighted there too. Falls back to the main thread if a worker can't start or stops answering. |
-| `src/content/model/` | Line and word diffs (jsdiff), hunks, highlighting (highlight.js), file tree, safe Markdown for comments. |
+| `src/content/model/` | Line and word diffs (jsdiff), hunks, highlighting (highlight.js), file tree, safe Markdown for comments (parsed by markdown-it into a tree, never into HTML). |
 | `src/content/ui/` | Preact components and styles. |

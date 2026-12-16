@@ -27,7 +27,6 @@ import { dedupeIssues, issuesByPath } from '../model/build';
 import { isGenerated } from '../model/generated';
 import type { DiffModel } from '../model/diff';
 import { initialComparison, lineLink, spanLabel } from '../model/links';
-import { mentionedIds } from '../model/mentions';
 import { findMatches, normalizeQuery, stepMatch } from '../model/search';
 import { loadPending, MAX_PENDING, removePending, storePending, watchPending } from '../review';
 import { BACKGROUND } from '../scheduler';
@@ -52,6 +51,7 @@ import {
   stepChange,
   stepFile,
 } from './shortcuts';
+import { useCurrentUser, usePeople } from './people';
 import { modelFor, statsFor } from './prepare';
 import { clampWidth, Resizer } from './Resizer';
 import { findThread, revealThread } from './ThreadView';
@@ -136,20 +136,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const client = session.client;
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [pr, setPr] = useState<PullRequest | null>(null);
-  const [me, setMe] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    session.client
-      .currentUser()
-      .then((id) => {
-        if (alive) setMe(id ? id.toLowerCase() : null);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [session]);
+  const me = useCurrentUser(client);
   const [iterations, setIterations] = useState<Iteration[]>([]);
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const comparisonRef = useRef(comparison);
@@ -158,8 +145,6 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const [stats, setStats] = useState<Map<string, DiffStat>>(() => new Map());
   const [threads, setThreads] = useState<Thread[]>([]);
   const [threadsState, setThreadsState] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [names, setNames] = useState<Record<string, string>>({});
-  const namesRef = useRef(names);
   const [viewed, setViewed] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -304,34 +289,8 @@ export function App({ route, session, theme, onExit }: AppProps) {
     };
   }, [session, pr, comparison]);
 
-  const remember = useCallback((found: Record<string, string>) => {
-    const fresh = Object.entries(found)
-      .map(([id, name]) => [id.toLowerCase(), name] as const)
-      .filter(([id, name]) => !!name && namesRef.current[id] !== name);
-    if (fresh.length === 0) return;
-    namesRef.current = { ...namesRef.current, ...Object.fromEntries(fresh) };
-    setNames(namesRef.current);
-  }, []);
-
-  useEffect(() => {
-    const authors: Record<string, string> = {};
-    for (const thread of threads) for (const comment of thread.comments) if (comment.authorId) authors[comment.authorId] = comment.author;
-    remember(authors);
-    const unknown = mentionedIds(threads.flatMap((thread) => thread.comments.map((comment) => comment.content))).filter((id) => !namesRef.current[id]);
-    if (unknown.length === 0) return;
-    let alive = true;
-    client.resolvePeople(unknown).then(
-      (found) => {
-        if (alive) remember(found);
-      },
-      () => undefined,
-    );
-    return () => {
-      alive = false;
-    };
-  }, [threads, client, remember]);
-
-  const people = useMemo(() => ({ names, remember }), [names, remember]);
+  const people = usePeople(threads, client);
+  const { remember } = people;
 
   useEffect(() => {
     if (!files) return;

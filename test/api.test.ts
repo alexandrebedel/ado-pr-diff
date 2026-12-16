@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapChange, mapThread, namesFromPicker, toKind, viewedKey } from '../src/content/ado/api';
+import { mapChange, mapConversation, mapThread, namesFromPicker, toKind, viewedKey } from '../src/content/ado/api';
 import type { FileChange } from '../src/content/model/types';
 
 describe('toKind', () => {
@@ -91,6 +91,26 @@ describe('mapThread', () => {
     expect(mapThread({ id: 1, isDeleted: true, threadContext: { filePath: '/a.cs' }, comments: [{ id: 1, content: 'x' }] })).toBeNull();
     expect(mapThread({ id: 2, threadContext: null, comments: [{ id: 1, content: 'x' }] })).toBeNull();
     expect(mapThread({ id: 3, threadContext: { filePath: '/a.cs' }, comments: [] })).toBeNull();
+  });
+});
+
+describe('mapConversation', () => {
+  it('tells service accounts from people', () => {
+    const automated = (descriptor?: string) => mapConversation({ id: 1, comments: [{ id: 1, content: 'x', author: { displayName: 'Build', descriptor } }] })?.comments[0].automated;
+    expect(automated('svc.abc')).toBe(true);
+    expect(automated('aadsp.abc')).toBe(true);
+    expect(automated('aad.abc')).toBe(false);
+    expect(automated()).toBe(false);
+  });
+
+  it('keeps comments that are not attached to a file', () => {
+    const thread = mapConversation({ id: 2, status: 1, threadContext: null, comments: [{ id: 1, content: 'x' }] });
+    expect(thread).toMatchObject({ id: 2, status: 'active', path: '', side: 'file' });
+  });
+
+  it('drops deleted and system threads', () => {
+    expect(mapConversation({ id: 1, isDeleted: true, comments: [{ id: 1, content: 'x' }] })).toBeNull();
+    expect(mapConversation({ id: 2, comments: [{ id: 1, content: 'voted', commentType: 'system' }] })).toBeNull();
   });
 });
 
