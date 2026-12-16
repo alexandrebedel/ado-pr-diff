@@ -43,7 +43,7 @@
 
 - <kbd>Ctrl</kbd>+<kbd>F</kbd> in the view, or the magnifier button. Press <kbd>Ctrl</kbd>+<kbd>F</kbd> a second time to get the browser's own search.
 - It searches the whole pull request, including collapsed context and files that aren't loaded yet.
-- Viewed files are searched too, even when **Hide viewed files** is on. Going to one of their matches shows the file.
+- Viewed files are searched too, even when **Hide viewed files** is on. Going to one of their matches shows that file, until you go to a match in another hidden file or change the filters.
 - <kbd>Enter</kbd> and <kbd>Shift</kbd>+<kbd>Enter</kbd> go to the next or previous match, expanding context when needed.
 
 ## Comments

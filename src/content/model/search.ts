@@ -39,3 +39,15 @@ export function findMatches(files: Array<{ path: string; lines: Array<{ text: st
   }
   return found.flat();
 }
+
+export function stepMatch(matches: readonly Match[], from: Match | null, delta: 1 | -1, order: ReadonlyMap<string, number>): number {
+  const count = matches.length;
+  if (!from) return delta > 0 ? 0 : count - 1;
+  const rank = order.get(from.path) ?? -1;
+  const compare = (match: Match) => (order.get(match.path) ?? -1) - rank || match.index - from.index;
+  let lower = matches.findIndex((match) => compare(match) >= 0);
+  if (lower < 0) lower = count;
+  const exact = lower < count && compare(matches[lower]) === 0;
+  const next = delta > 0 ? (exact ? lower + 1 : lower) : lower - 1;
+  return (next + count) % count;
+}

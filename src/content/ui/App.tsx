@@ -28,7 +28,7 @@ import { isGenerated } from '../model/generated';
 import type { DiffModel } from '../model/diff';
 import { initialComparison, lineLink, spanLabel } from '../model/links';
 import { mentionedIds } from '../model/mentions';
-import { findMatches, normalizeQuery } from '../model/search';
+import { findMatches, normalizeQuery, stepMatch } from '../model/search';
 import { loadPending, MAX_PENDING, removePending, storePending, watchPending } from '../review';
 import { BACKGROUND } from '../scheduler';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, watchSettings, type Settings } from '../settings';
@@ -170,7 +170,6 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const [findText, setFindText] = useState('');
   const [needle, setNeedle] = useState('');
   const [searchModels, setSearchModels] = useState<Map<string, DiffModel | null>>(() => new Map());
-  const [matchIndex, setMatchIndex] = useState(0);
   const [reveal, setReveal] = useState<{ path: string; index: number; tick: number } | null>(null);
   const findInput = useRef<HTMLInputElement>(null);
   const [buildReport, setBuildReport] = useState<BuildReport | null>(null);
@@ -428,7 +427,6 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const searchFiles = useMemo(() => withForced(files ?? [], searchScope, forcedPath), [files, searchScope, forcedPath]);
   const commentedCount = useMemo(() => (files ?? []).filter((file) => commented.has(file.path)).length, [files, commented]);
 
-  const filteredPaths = useMemo(() => new Set(filteredFiles.map((file) => file.path)), [filteredFiles]);
   const visiblePaths = useMemo(() => new Set(visibleFiles.map((file) => file.path)), [visibleFiles]);
   const hiddenViewed = hiddenViewedCount(matchingFiles, fileRules, visiblePaths);
   const tree = useMemo(() => buildTree(visibleFiles), [visibleFiles]);
@@ -946,20 +944,19 @@ export function App({ route, session, theme, onExit }: AppProps) {
       findMatches(
         searchFiles.flatMap((file) => {
           const model = searchModels.get(file.path);
-          return model ? [{ path: file.path, lines: model.lines, hidden: !filteredPaths.has(file.path) }] : [];
+          return model ? [{ path: file.path, lines: model.lines, hidden: !visiblePaths.has(file.path) }] : [];
         }),
         needle,
       ),
-    [searchFiles, searchModels, needle, filteredPaths],
+    [searchFiles, searchModels, needle, visiblePaths],
   );
-  const activeMatch = reveal && matches.length ? Math.min(matchIndex, matches.length - 1) : -1;
+  const activeMatch = reveal ? matches.findIndex((match) => match.path === reveal.path && match.index === reveal.index) : -1;
   const current = activeMatch >= 0 ? matches[activeMatch] : null;
+  const searchOrder = useMemo(() => new Map(searchFiles.map((file, rank) => [file.path, rank])), [searchFiles]);
 
-  const goToMatch = (delta: number) => {
-    if (!matches.length) return;
-    const next = activeMatch < 0 ? (delta > 0 ? 0 : matches.length - 1) : (activeMatch + delta + matches.length) % matches.length;
-    const match = matches[next];
-    setMatchIndex(next);
+  const goToMatch = (delta: 1 | -1) => {
+    if (!matches.length || normalizeQuery(findText) !== needle) return;
+    const match = matches[stepMatch(matches, reveal, delta, searchOrder)];
     if (!visiblePaths.has(match.path)) setSearchShown(match.path);
     ensureMounted(match.path);
     setReveal((previous) => ({ path: match.path, index: match.index, tick: (previous?.tick ?? 0) + 1 }));
@@ -968,7 +965,6 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const closeFind = () => {
     setFindOpen(false);
     setReveal(null);
-    setMatchIndex(0);
   };
 
   const comparisonKey = comparison ? `${comparison.base}:${comparison.target}` : '';
@@ -1027,7 +1023,6 @@ export function App({ route, session, theme, onExit }: AppProps) {
               onValue={(value) => {
                 setFindText(value);
                 setReveal(null);
-                setMatchIndex(0);
               }}
               onNext={() => goToMatch(1)}
               onPrevious={() => goToMatch(-1)}
