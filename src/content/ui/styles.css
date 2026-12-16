@@ -21,6 +21,7 @@
   --folder-min: #54aeff;
   --range: #fff1b8;
   --range-line: #d4a72c;
+  --commented: color-mix(in srgb, var(--range-line) 15%, transparent);
   --success: #1a7f37;
   --success-emph: #1f883d;
   --success-hover: #1c8139;
@@ -1176,15 +1177,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.found {
-  background: color-mix(in srgb, var(--attention) 35%, transparent);
-  border-radius: 2px;
-}
-
-.found.current {
-  background: color-mix(in srgb, var(--attention) 75%, transparent);
-}
-
 tr.revealed td {
   animation: revealed 1.6s ease-out;
 }
@@ -1399,6 +1391,17 @@ td.code .cr {
   box-shadow: inset 0 -2px 0 var(--range-line);
 }
 
+td.code .found,
+td.code .x.found {
+  background: color-mix(in srgb, var(--attention) 35%, transparent);
+  border-radius: 2px;
+}
+
+td.code .found.current,
+td.code .x.found.current {
+  background: color-mix(in srgb, var(--attention) 75%, transparent);
+}
+
 td.num[title]:hover {
   cursor: pointer;
   color: var(--fg);
@@ -1410,6 +1413,14 @@ table.diff td.linked {
 
 table.diff td.num.linked {
   color: var(--fg);
+}
+
+table.diff td.commented {
+  background-image: linear-gradient(var(--commented), var(--commented));
+}
+
+table.diff td.code.commented {
+  box-shadow: inset 2px 0 0 var(--range-line);
 }
 
 td.empty {

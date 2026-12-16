@@ -58,7 +58,7 @@
 - Start a new thread with the **+** button that shows up when you hover a line.
 - Comment on a whole file with the **+** button in its header. The thread shows at the top of the file.
 - Edit and delete your own comments. Like a comment, with a counter.
-- The commented part of the line is highlighted.
+- The lines of an open thread are tinted, with a bar along the code. A thread written on part of a line highlights that part. Resolved threads leave their lines as they are.
 - Suggestions show with syntax highlighting, as a small diff, or marked **Applied** once the code already contains them.
 - Drafts of comments and replies are kept for 7 days. After a reload, the editor reopens where it was, with your text.
 
