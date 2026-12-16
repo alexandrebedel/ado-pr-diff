@@ -26,6 +26,7 @@
 - Resize it by dragging the divider. Double-click the divider to go back to the default width.
 - Icons in color ([Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)) or minimal (GitHub style).
 - Clicking a file expands it, even if it's marked as viewed, and outlines it in blue.
+- The file you're reading is highlighted, and the tree scrolls with the diff, up or down, to keep it in the middle.
 
 ## Comparing updates
 
