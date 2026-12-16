@@ -38,7 +38,7 @@ function compress(dir: TreeDir): TreeDir {
   return { ...current, dirs: current.dirs.map(compress) };
 }
 
-export function buildTree(files: FileChange[]): TreeDir {
+export function buildTree(files: readonly FileChange[]): TreeDir {
   const root: TreeDir = { name: '', path: '', dirs: [], files: [] };
   const children = new Map<TreeDir, Map<string, TreeDir>>();
   for (const file of files) {

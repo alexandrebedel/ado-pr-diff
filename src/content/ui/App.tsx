@@ -5,7 +5,7 @@ import { routeKey } from '../ado/route';
 import type { Session } from '../ado/session';
 import { diskCache, maintainDiskCache } from '../cache';
 import { watchNativeNewChanges } from '../early';
-import { hiddenViewedCount, shownFiles } from '../model/filters';
+import { hiddenViewedCount, searchedFiles, shownFiles, withForced } from '../model/filters';
 import { buildTree } from '../model/tree';
 import { viewedJump } from '../model/viewed';
 import type {
@@ -28,7 +28,7 @@ import { isGenerated } from '../model/generated';
 import type { DiffModel } from '../model/diff';
 import { initialComparison, lineLink, spanLabel } from '../model/links';
 import { mentionedIds } from '../model/mentions';
-import { findMatches, normalizeQuery } from '../model/search';
+import { findMatches, normalizeQuery, stepMatch } from '../model/search';
 import { loadPending, MAX_PENDING, removePending, storePending, watchPending } from '../review';
 import { BACKGROUND } from '../scheduler';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, watchSettings, type Settings } from '../settings';
@@ -170,7 +170,6 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const [findText, setFindText] = useState('');
   const [needle, setNeedle] = useState('');
   const [searchModels, setSearchModels] = useState<Map<string, DiffModel | null>>(() => new Map());
-  const [matchIndex, setMatchIndex] = useState(0);
   const [reveal, setReveal] = useState<{ path: string; index: number; tick: number } | null>(null);
   const findInput = useRef<HTMLInputElement>(null);
   const [buildReport, setBuildReport] = useState<BuildReport | null>(null);
@@ -188,6 +187,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const mountCount = mounting.files === files ? mounting.count : FIRST_FILES;
   const [linked, setLinked] = useState<LinkedLines | null>(() => (route.path && route.line ? { path: route.path, ...route.line, scroll: 1 } : null));
   const [forcedPath, setForcedPath] = useState<string | null>(() => route.path);
+  const [searchShown, setSearchShown] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef(0);
   const [fresh, setFresh] = useState<Iteration[] | null>(null);
@@ -205,12 +205,14 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const changeComparison = useCallback((next: Comparison) => {
     setLinked(null);
     setForcedPath(null);
+    setSearchShown(null);
     setExpandRequest(null);
     setComparison(next);
   }, []);
 
   const changeQuery = useCallback((value: string) => {
     setForcedPath(null);
+    setSearchShown(null);
     setQuery(value);
   }, []);
 
@@ -231,7 +233,10 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const changeSettings = useCallback(
     (patch: Partial<Settings>) => {
       if (patch.cache !== undefined) diskCache.setSetting(patch.cache);
-      if (patch.hiddenExtensions !== undefined || patch.hideViewed !== undefined || patch.commentedOnly !== undefined) setForcedPath(null);
+      if (patch.hiddenExtensions !== undefined || patch.hideViewed !== undefined || patch.commentedOnly !== undefined) {
+        setForcedPath(null);
+        setSearchShown(null);
+      }
       const saved = updateSettings(patch);
       if (patch.cache === false) void saved.then(() => diskCache.clear());
     },
@@ -416,11 +421,14 @@ export function App({ route, session, theme, onExit }: AppProps) {
     () => ({ hideViewed: settings.hideViewed, commentedOnly: settings.commentedOnly, isViewed, commented }),
     [settings.hideViewed, settings.commentedOnly, isViewed, commented],
   );
-  const visibleFiles = useMemo(() => shownFiles(files ?? [], matchingFiles, fileRules, forcedPath), [files, matchingFiles, fileRules, forcedPath]);
-  const hiddenViewed = hiddenViewedCount(matchingFiles, fileRules, forcedPath);
+  const filteredFiles = useMemo(() => shownFiles(files ?? [], matchingFiles, fileRules, forcedPath), [files, matchingFiles, fileRules, forcedPath]);
+  const visibleFiles = useMemo(() => withForced(files ?? [], filteredFiles, searchShown), [files, filteredFiles, searchShown]);
+  const searchScope = useMemo(() => searchedFiles(matchingFiles, { commentedOnly: settings.commentedOnly, commented }), [matchingFiles, settings.commentedOnly, commented]);
+  const searchFiles = useMemo(() => withForced(files ?? [], searchScope, forcedPath), [files, searchScope, forcedPath]);
   const commentedCount = useMemo(() => (files ?? []).filter((file) => commented.has(file.path)).length, [files, commented]);
 
   const visiblePaths = useMemo(() => new Set(visibleFiles.map((file) => file.path)), [visibleFiles]);
+  const hiddenViewed = hiddenViewedCount(matchingFiles, fileRules, visiblePaths);
   const tree = useMemo(() => buildTree(visibleFiles), [visibleFiles]);
   const extensions = useMemo(() => {
     const counts = new Map<string, ExtensionCount>();
@@ -530,6 +538,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
         });
       apply(value);
       setForcedPath((path) => (path === file.path ? null : path));
+      setSearchShown((path) => (path === file.path ? null : path));
       session.forget('viewed');
       client.setViewed(pr, [key], value).catch((e) => {
         apply(!value);
@@ -912,7 +921,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
       found.set(path, model);
       if (!timer) timer = window.setTimeout(flush, 150);
     };
-    visibleFiles.forEach((file, rank) => {
+    searchFiles.forEach((file, rank) => {
       Promise.all([file.originalObjectId ? client.blob(file.originalObjectId) : null, file.objectId ? client.blob(file.objectId) : null])
         .then(([before, after]) => modelFor(file, before, after, settings.hideWhitespace, { priority: () => BACKGROUND, rank, cancelled: () => !alive }))
         .then(
@@ -924,7 +933,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [searching, files, visibleFiles, client, settings.hideWhitespace]);
+  }, [searching, files, searchFiles, client, settings.hideWhitespace]);
 
   useEffect(() => {
     if (!findOpen) setSearchModels(new Map());
@@ -933,22 +942,22 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const matches = useMemo(
     () =>
       findMatches(
-        visibleFiles.flatMap((file) => {
+        searchFiles.flatMap((file) => {
           const model = searchModels.get(file.path);
-          return model ? [{ path: file.path, lines: model.lines }] : [];
+          return model ? [{ path: file.path, lines: model.lines, hidden: !visiblePaths.has(file.path) }] : [];
         }),
         needle,
       ),
-    [visibleFiles, searchModels, needle],
+    [searchFiles, searchModels, needle, visiblePaths],
   );
-  const activeMatch = reveal && matches.length ? Math.min(matchIndex, matches.length - 1) : -1;
+  const activeMatch = reveal ? matches.findIndex((match) => match.path === reveal.path && match.index === reveal.index) : -1;
   const current = activeMatch >= 0 ? matches[activeMatch] : null;
+  const searchOrder = useMemo(() => new Map(searchFiles.map((file, rank) => [file.path, rank])), [searchFiles]);
 
-  const goToMatch = (delta: number) => {
-    if (!matches.length) return;
-    const next = activeMatch < 0 ? (delta > 0 ? 0 : matches.length - 1) : (activeMatch + delta + matches.length) % matches.length;
-    const match = matches[next];
-    setMatchIndex(next);
+  const goToMatch = (delta: 1 | -1) => {
+    if (!matches.length || normalizeQuery(findText) !== needle) return;
+    const match = matches[stepMatch(matches, reveal, delta, searchOrder)];
+    if (!visiblePaths.has(match.path)) setSearchShown(match.path);
     ensureMounted(match.path);
     setReveal((previous) => ({ path: match.path, index: match.index, tick: (previous?.tick ?? 0) + 1 }));
   };
@@ -956,7 +965,6 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const closeFind = () => {
     setFindOpen(false);
     setReveal(null);
-    setMatchIndex(0);
   };
 
   const comparisonKey = comparison ? `${comparison.base}:${comparison.target}` : '';
@@ -1010,12 +1018,11 @@ export function App({ route, session, theme, onExit }: AppProps) {
               value={findText}
               count={matches.length}
               position={activeMatch + 1}
-              searching={searching && searchModels.size < visibleFiles.length}
+              searching={searching && searchModels.size < searchFiles.length}
               inputRef={findInput}
               onValue={(value) => {
                 setFindText(value);
                 setReveal(null);
-                setMatchIndex(0);
               }}
               onNext={() => goToMatch(1)}
               onPrevious={() => goToMatch(-1)}
