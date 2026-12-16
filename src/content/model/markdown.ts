@@ -97,6 +97,41 @@ export function parseInline(text: string, mentions: Record<string, string> = {})
   return out;
 }
 
+function plainText(nodes: Inline[]): string {
+  return nodes
+    .map((node) => {
+      switch (node.type) {
+        case 'link':
+          return node.label;
+        case 'image':
+          return node.alt || 'image';
+        case 'mention':
+          return `@${node.name}`;
+        default:
+          return node.value;
+      }
+    })
+    .join('');
+}
+
+function blockLines(block: Exclude<Block, { type: 'pre' }>): Inline[][] {
+  if (block.type === 'heading') return [block.content];
+  return block.type === 'list' ? block.items : block.lines;
+}
+
+export function excerpt(source: string, mentions: Record<string, string> = {}): string {
+  let code = '';
+  for (const block of parseMarkdown(source, mentions)) {
+    if (block.type === 'pre') {
+      code ||= block.lang === 'suggestion' ? 'Suggested change' : (block.value.split('\n').find((line) => line.trim()) ?? '').trim();
+      continue;
+    }
+    const text = blockLines(block).map(plainText).join(' ').trim();
+    if (text) return text;
+  }
+  return code;
+}
+
 export function parseMarkdown(source: string, mentions: Record<string, string> = {}): Block[] {
   const lines = stripComments(source.replace(/\r\n?/g, '\n').split('\n'));
   const blocks: Block[] = [];

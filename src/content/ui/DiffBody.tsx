@@ -151,6 +151,7 @@ function numberCell(target: EventTarget | null, split: boolean): HTMLTableCellEl
 
 export interface ThreadContext {
   anchor: Anchor | null;
+  detached?: boolean;
 }
 
 interface DiffBodyProps {
@@ -745,10 +746,11 @@ function DiffBodyImpl(p: DiffBodyProps) {
 
   const visibleChunks = Math.ceil(mounted / ROWS_PER_BODY);
   const width = p.split || p.wrap ? undefined : `max(100%, calc(${2 * size.digits + size.columns}ch + 72px))`;
+  const gutter = p.split ? '56px' : `calc(${2 * size.digits}ch + 40px)`;
   const intrinsic = initial.height && initial.model === p.model && initial.split === p.split ? initial.height : total * ROW_HEIGHT;
 
   return (
-    <div class="fbody" ref={body} style={{ containIntrinsicSize: `auto ${intrinsic}px` }} onMouseOver={onOver} onMouseLeave={onLeave}>
+    <div class="fbody" ref={body} style={{ containIntrinsicSize: `auto ${intrinsic}px`, '--gutter': gutter }} onMouseOver={onOver} onMouseLeave={onLeave}>
       <button
         class="add-cmt"
         ref={plus}
@@ -806,7 +808,7 @@ function DiffBodyImpl(p: DiffBodyProps) {
       {p.showThreads && placement.orphans.length > 0 && (
         <div class="orphans">
           <p class="orphans-title">Comments on lines outside this diff</p>
-          {placement.orphans.map((thread) => p.renderThread(thread, { anchor: null }))}
+          {placement.orphans.map((thread) => p.renderThread(thread, { anchor: null, detached: true }))}
         </div>
       )}
     </div>

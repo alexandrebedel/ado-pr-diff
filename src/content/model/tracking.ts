@@ -41,6 +41,20 @@ export function lineMap(from: string[], to: string[]): Int32Array | null {
   return map;
 }
 
+export type Position = Pick<Thread, 'side' | 'line' | 'endLine' | 'outdated'>;
+
+export function positionKey(thread: Thread): string {
+  return [thread.id, thread.origin, thread.path, thread.side, thread.line, thread.endLine, thread.endOffset].join('|');
+}
+
+export function moveThreads(threads: Thread[], moved: ReadonlyMap<string, Position>): Thread[] {
+  return threads.flatMap((thread) => {
+    if (!thread.origin) return [thread];
+    const position = moved.get(positionKey(thread));
+    return position ? [{ ...thread, ...position, origin: undefined }] : [];
+  });
+}
+
 /** Moves a thread to the same lines in the displayed versions, its own side first, or marks it outdated. */
 export function trackThread(thread: Thread, maps: Record<Side, Int32Array | null>): Thread {
   const span = Math.max(0, thread.endLine - thread.line);

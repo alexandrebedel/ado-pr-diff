@@ -49,17 +49,17 @@
 
 ## Comments
 
-- Threads sit on their lines. Read, reply, resolve and reactivate them in place.
+- Threads sit on their lines, aligned with the code. Read, reply, resolve and reactivate them in place. **Reply and resolve** does both at once.
 - The status menu at the top of a thread sets any status: active, pending, resolved, won't fix, closed or by design.
 - Copy a link to a thread, or start a work item from it: the new work item form opens with the pull request, the file and the comments in its description.
 - A file link from the Overview tab opens the file and scrolls to its thread.
-- **Hide** folds any thread, resolved or not, to keep the code readable. Resolved threads start folded.
+- The arrow at the top of a thread folds it to one line: its status, the first words of the first comment and the number of comments. Resolved threads start folded, and a thread folds when you resolve it.
 - A comment written on an older update follows its line into the version you're looking at, even onto a deleted line. If that line no longer exists, the comment is listed below the file, under **Comments on lines outside this diff**.
 - Start a new thread with the **+** button that shows up when you hover a line.
 - Comment on a whole file with the **+** button in its header. The thread shows at the top of the file.
 - Edit and delete your own comments. Like a comment, with a counter.
 - The lines of an open thread are tinted, with a bar along the code. A thread written on part of a line highlights that part. Resolved threads leave their lines as they are.
-- Suggestions show with syntax highlighting, as a small diff, or marked **Applied** once the code already contains them.
+- Suggestions show with syntax highlighting, as a small diff, or marked **Applied** once the code already contains them. The indentation shared by all their lines is left out of the display.
 - Drafts of comments and replies are kept for 7 days. After a reload, the editor reopens where it was, with your text.
 
 ### Markdown editor
@@ -73,7 +73,7 @@
 
 ## Reviews
 
-- **Start a review** keeps your comments pending, with a **Pending** badge. They're stored in your browser until you submit, and shared between tabs open on the same pull request.
+- **Start a review** keeps your comments pending, in a dashed **Pending** block. They're stored in your browser until you submit, and shared between tabs open on the same pull request.
 - **Review changes** publishes them all at once, with an overall comment and a vote: Approve, Approve with suggestions, Wait for author, or Reject.
 - **Add single comment** publishes right away.
 - On a completed or abandoned pull request, Azure DevOps refuses votes, so only comments are offered.

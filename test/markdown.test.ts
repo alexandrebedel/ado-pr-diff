@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseInline, parseMarkdown } from '../src/content/model/markdown';
+import { excerpt, parseInline, parseMarkdown } from '../src/content/model/markdown';
 
 describe('parseInline', () => {
   it('parses code, emphasis and links', () => {
@@ -78,5 +78,25 @@ describe('parseMarkdown', () => {
   it('parses images with safe urls only', () => {
     expect(parseInline('![shot](https://dev.azure.com/a.png)')).toEqual([{ type: 'image', src: 'https://dev.azure.com/a.png', alt: 'shot' }]);
     expect(parseInline('![shot](data:image/png;base64,AAAA)')).toEqual([{ type: 'text', value: 'shot' }]);
+  });
+});
+
+describe('excerpt', () => {
+  it('keeps the words of the first block of text', () => {
+    const id = '6E7F1C2A-0000-4000-8000-123456789ABC';
+    expect(excerpt(`Use \`x\` **now**,\nsee [doc](https://example.org/a) @<${id}>\n\nMore`, { [id.toLowerCase()]: 'Jane Doe' })).toBe('Use x now, see doc @Jane Doe');
+    expect(excerpt('## Title\n\nBody')).toBe('Title');
+    expect(excerpt('- one\n- two')).toBe('one two');
+    expect(excerpt('![](https://example.org/a.png)')).toBe('image');
+  });
+
+  it('prefers the text over the code around it', () => {
+    expect(excerpt('```suggestion\nvar a = 1;\n```\n\nShorter this way')).toBe('Shorter this way');
+  });
+
+  it('describes a comment made of code only', () => {
+    expect(excerpt('```suggestion\nvar a = 1;\n```')).toBe('Suggested change');
+    expect(excerpt('```cs\n\n  var a = 1;\n```')).toBe('var a = 1;');
+    expect(excerpt('')).toBe('');
   });
 });
