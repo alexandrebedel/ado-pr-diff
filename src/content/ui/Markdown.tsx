@@ -1,18 +1,25 @@
 import type { ComponentChildren } from 'preact';
-import { useMemo } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { computeDiff } from '../model/diff';
 import { languageForFence } from '../model/highlight';
 import { commonIndent, cutTokens, shiftRanges } from '../model/indent';
 import { isAttachmentUrl, parseMarkdown, type ElementNode, type Node } from '../model/markdown';
 import { appliedRange, applySuggestion, isPartial, rangesByLine, type Anchor } from '../model/selection';
+import { placeSuggestion, type SuggestedEdit, type SuggestionPlace } from '../model/suggestion';
+import { hasFocusOrNone } from './focus';
 import { Icon } from './icons';
 import { useTokens } from './snippets';
+import { CommitForm, useAttempt, type SuggestionActions } from './SuggestionCommit';
 import { renderTokens } from './tokens';
 const SIGN = { add: '+', del: '-', ctx: ' ' } as const;
+
+const SHORT_COMMIT = 8;
 
 interface RenderContext {
   language: string | null;
   anchor: Anchor | null;
+  suggestions: SuggestionActions | null;
+  suggestionKey: string;
   linked: boolean;
 }
 
@@ -77,18 +84,96 @@ function CodeBlock({ value, language }: { value: string; language: string | null
 }
 
 function Suggestion({ value, context }: { value: string; context: RenderContext }) {
+  const { anchor, suggestions } = context;
+  const [attempt, onAttempt] = useAttempt(`${context.suggestionKey}|${value}`);
+  const box = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const opened = useRef(false);
+  const refocus = useRef(false);
+  const [compared, setCompared] = useState<{ edit: SuggestedEdit; kind: SuggestionPlace['kind'] } | null>(null);
+
+  const edit = useMemo(() => {
+    if (!suggestions || !anchor) return null;
+    const before = anchor.text.split('\n');
+    const after = applySuggestion(anchor, value);
+    return before.length === suggestions.count && after.join('\n') !== anchor.text ? { start: suggestions.start, before, after } : null;
+  }, [anchor?.text, anchor?.start, anchor?.end, value, suggestions?.start, suggestions?.count]);
+
+  useEffect(() => {
+    if (!edit || !suggestions) return;
+    let alive = true;
+    const settle = (kind: SuggestionPlace['kind']) => {
+      if (alive) setCompared({ edit, kind });
+    };
+    suggestions.compare().then(
+      (versions) => versions && settle(placeSuggestion(versions.shown, versions.latest, edit).kind),
+      () => settle('ready'),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [edit]);
+
+  const place = compared && compared.edit === edit ? compared.kind : null;
+
+  const form = attempt && 'message' in attempt ? attempt : null;
+  const applied = attempt && !form ? attempt : null;
+  const done = !!applied || place === 'present' || !!appliedRange(anchor, value);
+  const ready = !done && (place === 'ready' || !!form) ? edit : null;
+
+  useLayoutEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    (mark.current ?? button.current)?.focus();
+  }, [attempt]);
+
   return (
-    <div class="suggestion">
+    <div ref={box} class="suggestion">
       <p class="suggestion-title">
         <Icon name="fileDiff" />
         Suggested change
-        {appliedRange(context.anchor, value) && <span class="applied">Applied</span>}
+        {done && (
+          <span ref={mark} class="applied" tabIndex={-1}>
+            {applied?.kind === 'committed' ? `Committed${applied.commit ? ` in ${applied.commit.slice(0, SHORT_COMMIT)}` : ''}` : 'Applied'}
+          </span>
+        )}
+        {!done && !ready && place === 'changed' && (
+          <span class="outdated" title="The code around these lines has changed since, or appears more than once, so this has to be applied by hand.">
+            Outdated
+          </span>
+        )}
+        {ready && !form && suggestions && (
+          <button
+            ref={button}
+            class="btn"
+            onClick={() => {
+              opened.current = true;
+              onAttempt({ kind: 'editing', message: suggestions.message, error: null });
+            }}
+          >
+            Apply change
+          </button>
+        )}
       </p>
       <table class="diff sdiff">
         <tbody>
           <SuggestionRows value={value} context={context} />
         </tbody>
       </table>
+      {ready && form && suggestions && (
+        <CommitForm
+          actions={suggestions}
+          attempt={form}
+          before={ready.before}
+          after={ready.after}
+          autoFocus={opened.current}
+          onAttempt={(next) => {
+            refocus.current = (!next || !('message' in next)) && !!box.current && hasFocusOrNone(box.current);
+            onAttempt(next);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -183,9 +268,11 @@ interface MarkdownProps {
   mentions: Record<string, string>;
   language?: string | null;
   anchor?: Anchor | null;
+  suggestions?: SuggestionActions | null;
+  suggestionKey?: string;
 }
 
-export function Markdown({ source, mentions, language = null, anchor = null }: MarkdownProps) {
+export function Markdown({ source, mentions, language = null, anchor = null, suggestions = null, suggestionKey = '' }: MarkdownProps) {
   const nodes = useMemo(() => parseMarkdown(source, mentions), [source, mentions]);
-  return <div class="md">{renderNodes(nodes, { language, anchor, linked: false })}</div>;
+  return <div class="md">{renderNodes(nodes, { language, anchor, suggestions, suggestionKey, linked: false })}</div>;
 }

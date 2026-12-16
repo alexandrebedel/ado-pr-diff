@@ -128,7 +128,21 @@ interface RawPullRequest {
   status?: string | number;
   sourceRefName: string;
   targetRefName: string;
+  forkSource?: unknown;
   repository: { id: string; project: { id: string } };
+}
+
+interface RawPush {
+  refUpdates?: Array<{ newObjectId?: string }>;
+  commits?: Array<{ commitId?: string }>;
+}
+
+export interface FileCommit {
+  branch: string;
+  tip: string;
+  path: string;
+  text: string;
+  message: string;
 }
 
 export interface NewThread {
@@ -153,6 +167,7 @@ const STATUSES: ThreadStatus[] = ['unknown', 'active', 'fixed', 'wontFix', 'clos
 
 const blobQueue = limiter(16);
 const BINARY_PROBE = 8000;
+const BASE64_CHUNK = 0x8000;
 const MAX_BATCHES = 3;
 const MAX_BUILDS = 5;
 const MAX_IDENTITIES = 300;
@@ -234,6 +249,21 @@ function toContent(bytes: Uint8Array | null, size: number): BlobContent {
   if (!bytes) return { kind: 'large', size };
   if (bytes.subarray(0, BINARY_PROBE).includes(0)) return { kind: 'binary' };
   return { kind: 'text', text: new TextDecoder('utf-8').decode(bytes) };
+}
+
+function strictText(bytes: Uint8Array): string | null {
+  if (bytes.includes(0)) return null;
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += BASE64_CHUNK) binary += String.fromCharCode(...bytes.subarray(i, i + BASE64_CHUNK));
+  return btoa(binary);
 }
 
 async function readCapped(res: Response, max: number): Promise<Uint8Array | null> {
@@ -456,6 +486,7 @@ export class AdoClient {
       repoId: raw.repository.id,
       sourceBranch: stripRef(raw.sourceRefName),
       targetBranch: stripRef(raw.targetRefName),
+      fork: !!raw.forkSource,
     };
   }
 
@@ -720,18 +751,46 @@ export class AdoClient {
     return request;
   }
 
+  private async bytesAt(path: string, commit: string): Promise<Uint8Array | null> {
+    const query = `path=${encodeURIComponent(path)}&versionDescriptor.version=${encodeURIComponent(commit)}&versionDescriptor.versionType=commit`;
+    const res = await call(`${this.git}/items?${query}&$format=octetStream&api-version=7.1`, {}, 'application/octet-stream');
+    return readCapped(res, MAX_BLOB_BYTES);
+  }
+
+  async sourceText(path: string, commit: string): Promise<string> {
+    const bytes = await this.bytesAt(path, commit);
+    if (!bytes) throw new Error('This file is too large to be changed here.');
+    const text = strictText(bytes);
+    if (text === null) throw new Error('This file is not UTF-8 text, so it cannot be changed here.');
+    return text;
+  }
+
+  async branchTip(branch: string): Promise<string | null> {
+    const raw = await json<{ value?: Array<{ name?: string; objectId?: string }> }>(`${this.git}/refs?filter=${encodeURIComponent(`heads/${branch}`)}&api-version=7.1`);
+    return objectIdOf(raw.value?.find((ref) => ref.name === `refs/heads/${branch}`)?.objectId);
+  }
+
+  async commitFile({ branch, tip, path, text, message }: FileCommit): Promise<string | null> {
+    const newContent = { content: toBase64(new TextEncoder().encode(text)), contentType: 'base64encoded' };
+    const raw = await json<RawPush>(`${this.git}/pushes?api-version=7.1`, {
+      method: 'POST',
+      body: JSON.stringify({
+        refUpdates: [{ name: `refs/heads/${branch}`, oldObjectId: tip }],
+        commits: [{ comment: message, changes: [{ changeType: 'edit', item: { path }, newContent }] }],
+      }),
+    });
+    return objectIdOf(raw.refUpdates?.[0]?.newObjectId) ?? objectIdOf(raw.commits?.[0]?.commitId);
+  }
+
   /** Lines of a file as of a commit, or null for a binary or too large file. */
   fileAt(path: string, commit: string): Promise<string[] | null> {
     const key = `${commit}:${path}`;
     const cached = this.versions.get(key);
     if (cached) return cached;
-    const query = `path=${encodeURIComponent(path)}&versionDescriptor.version=${encodeURIComponent(commit)}&versionDescriptor.versionType=commit`;
-    const request = call(`${this.git}/items?${query}&$format=octetStream&api-version=7.1`, {}, 'application/octet-stream')
-      .then((res) => readCapped(res, MAX_BLOB_BYTES))
-      .then((bytes) => {
-        const content = toContent(bytes, MAX_BLOB_BYTES + 1);
-        return content.kind === 'text' ? splitLines(content.text) : null;
-      });
+    const request = this.bytesAt(path, commit).then((bytes) => {
+      const content = toContent(bytes, MAX_BLOB_BYTES + 1);
+      return content.kind === 'text' ? splitLines(content.text) : null;
+    });
     this.versions.set(key, request);
     request.catch(() => this.versions.delete(key));
     return request;

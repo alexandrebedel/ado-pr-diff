@@ -68,42 +68,52 @@ describe('lineMap', () => {
 
 describe('trackThread', () => {
   const origin = ['one', 'two', 'three', 'four'];
+  const track = (item: Thread, right: string[] | null, left: string[] | null = null, from = origin) =>
+    trackThread(item, { left: left && lineMap(from, left), right: right && lineMap(from, right) }, { origin: from, shown: { left: left ?? [], right: right ?? [] } });
 
   it('follows lines that moved on the same side', () => {
-    const maps = { left: null, right: lineMap(origin, ['zero', 'one', 'two', 'three', 'four']) };
-    const moved = trackThread(thread({ line: 2, endLine: 3 }), maps);
+    const moved = track(thread({ line: 2, endLine: 3 }), ['zero', 'one', 'two', 'three', 'four']);
     expect(moved).toMatchObject({ side: 'right', line: 3, endLine: 4 });
     expect(moved.outdated).toBeUndefined();
   });
 
   it('moves to the old side when the line was deleted', () => {
-    const maps = { left: lineMap(origin, ['one', 'two', 'four']), right: lineMap(origin, ['one', 'four']) };
-    expect(trackThread(thread({ line: 2 }), maps)).toMatchObject({ side: 'left', line: 2, endLine: 2 });
+    expect(track(thread({ line: 2 }), ['one', 'four'], ['one', 'two', 'four'])).toMatchObject({ side: 'left', line: 2, endLine: 2 });
   });
 
   it('marks a thread outdated when its lines exist in neither version', () => {
-    const maps = { left: lineMap(origin, ['one']), right: lineMap(origin, ['one', 'four']) };
-    expect(trackThread(thread({ line: 2 }), maps)).toMatchObject({ outdated: true, origin: undefined });
+    expect(track(thread({ line: 2 }), ['one', 'four'], ['one'])).toMatchObject({ outdated: true, origin: undefined });
   });
 
   it('keeps a range only when it stays in one piece', () => {
-    const maps = { left: null, right: lineMap(origin, ['one', 'two', 'new', 'three', 'four']) };
-    expect(trackThread(thread({ line: 2, endLine: 3 }), maps).outdated).toBe(true);
+    expect(track(thread({ line: 2, endLine: 3 }), ['one', 'two', 'new', 'three', 'four']).outdated).toBe(true);
   });
 
   it('accepts a selection that ends at the start of the line after the last one', () => {
-    const maps = { left: null, right: lineMap(origin, ['zero', ...origin]) };
-    expect(trackThread(thread({ line: 4, endLine: 5, endOffset: 1 }), maps)).toMatchObject({ side: 'right', line: 5, endLine: 6 });
+    expect(track(thread({ line: 4, endLine: 5, endOffset: 1 }), ['zero', ...origin])).toMatchObject({ side: 'right', line: 5, endLine: 6, endOffset: 1 });
+  });
+
+  it('keeps the next line out of a selection that ends at its start', () => {
+    const from = ['a();', 'b();', 'end();'];
+    const item = thread({ line: 1, endLine: 3, startOffset: 1, endOffset: 1 });
+    expect(track(item, ['if (x) {', '  a();', '  b();', '  end();', '}'], null, from)).toMatchObject({ line: 2, endLine: 4, endOffset: 1 });
+  });
+
+  it('keeps a selection on the same characters when its line is indented again', () => {
+    const from = ['if (a) {', '    foo();', '}'];
+    const part = thread({ line: 2, endLine: 2, startOffset: 5, endOffset: 11 });
+    expect(track(part, ['if (a) {', '        foo();', '}'], null, from)).toMatchObject({ line: 2, startOffset: 9, endOffset: 15 });
+    expect(track(part, ['if (a) {', '  foo();', '}'], null, from)).toMatchObject({ line: 2, startOffset: 3, endOffset: 9 });
   });
 });
 
 describe('moveThreads', () => {
   const written = thread({ id: 7, origin: 's1' });
-  const moved = new Map([[positionKey(written), { side: 'right' as const, line: 9, endLine: 9, outdated: undefined }]]);
+  const moved = new Map([[positionKey(written), { side: 'right' as const, line: 9, endLine: 9, startOffset: written.startOffset, endOffset: written.endOffset, outdated: undefined }]]);
 
   it('keeps the found position when the comments or the status change', () => {
     const answered: Thread = { ...written, status: 'fixed', mentions: { a: 'b' } };
-    expect(moveThreads([answered], moved)).toEqual([{ ...answered, line: 9, endLine: 9, origin: undefined }]);
+    expect(moveThreads([answered], moved)).toEqual([{ ...answered, line: 9, endLine: 9, origin: undefined, written: answered }]);
   });
 
   it('holds back a thread until its position is known', () => {

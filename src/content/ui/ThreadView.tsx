@@ -9,11 +9,13 @@ import type { Comment, Person, Thread, ThreadStatus } from '../model/types';
 import type { WorkItemType } from '../model/workItems';
 import { errorMessage, formatDate, timeAgo } from '../util';
 import { useMentionNames } from './context';
+import { hasFocusOrNone } from './focus';
 import { Icon, type IconName } from './icons';
 import { Markdown } from './Markdown';
 import { MarkdownEditor } from './MarkdownEditor';
 import { Menu } from './Menu';
 import { outside } from './placement';
+import type { SuggestionActions } from './SuggestionCommit';
 import { markHidden } from './tokens';
 
 const CHOICES: ThreadStatus[] = ['active', 'pending', 'fixed', 'wontFix', 'closed', 'byDesign'];
@@ -70,6 +72,7 @@ export interface ThreadActions {
   onEdit(commentId: number, content: string): Promise<void>;
   onDelete(commentId: number): Promise<void>;
   onLike(commentId: number, liked: boolean): Promise<void>;
+  suggestions: SuggestionActions | null;
   onWorkItemTypes(): Promise<WorkItemType[]>;
   onCreateWorkItem(type: string, comments: Array<{ author: string; text: string }>): void;
 }
@@ -178,7 +181,14 @@ function CommentItem({ comment, ...p }: ThreadViewProps & { comment: Comment }) 
             onCancel={() => setEditing(false)}
           />
         ) : (
-          <Markdown source={comment.content} mentions={names} language={p.language} anchor={p.anchor} />
+          <Markdown
+            source={comment.content}
+            mentions={names}
+            language={p.language}
+            anchor={p.anchor}
+            suggestions={p.suggestions}
+            suggestionKey={`${p.draftScope}|${p.thread.id}:${comment.id}`}
+          />
         )}
         {error && <p class="error">{error}</p>}
       </div>
@@ -291,9 +301,7 @@ function WorkItemTypes({ load, onPick }: { load(): Promise<WorkItemType[]>; onPi
 }
 
 function stillThere(box: HTMLElement): boolean {
-  const root = box.getRootNode();
-  const active = root instanceof ShadowRoot && document.activeElement === root.host ? root.activeElement : document.activeElement;
-  if (active && active !== document.body && !box.contains(active)) return false;
+  if (!hasFocusOrNone(box)) return false;
   const pane = box.closest('.files')?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth };
   return !outside(box.getBoundingClientRect(), pane);
 }
@@ -395,7 +403,7 @@ function PostedThread(props: ThreadViewProps) {
       await onStatus(status);
       if (done === resolved) return;
       const element = box.current;
-      const keepOpen = !done || !!element?.querySelector('.editor');
+      const keepOpen = !done || !!element?.querySelector('.editor, .suggestion-commit');
       openThreads.set(stateKey(done), keepOpen);
       if (keepOpen) return;
       toggled.current = focused && !!element && stillThere(element);

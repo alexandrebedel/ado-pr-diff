@@ -3,6 +3,7 @@ import { memo } from 'preact/compat';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { AdoClient } from '../ado/api';
 import { routeKey } from '../ado/route';
+import type { Session } from '../ado/session';
 import { languageFor } from '../model/highlight';
 import { isImage } from '../model/images';
 import { basename, dirname } from '../model/tree';
@@ -40,11 +41,13 @@ interface FileViewProps {
   pr: PullRequest;
   route: PrRoute;
   comparison: Comparison;
+  session: Session;
   focused: boolean;
   expandTick: number;
   onViewed(file: FileChange, viewed: boolean): boolean;
   onThreadAdded(thread: Thread): void;
   onThreadUpdated(id: number, update: (thread: Thread) => Thread): void;
+  onCommitted(): void;
   reviewing: boolean;
   onReview(file: FileChange, comparison: Comparison, range: CommentRange, content: string, mentions: Record<string, string>): void;
   onDiscardPending(id: string): void;
@@ -128,7 +131,7 @@ function FileViewImpl(p: FileViewProps) {
       release: () => {
         const section = ref.current;
         const element = section?.querySelector<HTMLElement>('.fbody');
-        if (!section || !element || section.querySelector('.editor')) return false;
+        if (!section || !element || section.querySelector('.editor, .suggestion-commit')) return false;
         const active = (section.getRootNode() as Document | ShadowRoot).activeElement;
         if (active && section.contains(active)) return false;
         restore.current = { rows: body.rows, height: element.offsetHeight || body.rows * ROW_HEIGHT };
@@ -241,11 +244,18 @@ function FileViewImpl(p: FileViewProps) {
           onSearchPeople={searchPeople}
           onDiscard={thread.pendingId ? () => p.onDiscardPending(thread.pendingId ?? '') : undefined}
           me={p.me}
-          {...threadActions(thread, { client: p.client, route: p.route, title: p.pr.title, me: p.me, onThreadUpdated: p.onThreadUpdated })}
+          {...threadActions(thread, {
+            session: p.session,
+            route: p.route,
+            pr: p.pr,
+            me: p.me,
+            onCommitted: p.onCommitted,
+            onThreadUpdated: p.onThreadUpdated,
+          })}
         />
       </ErrorBoundary>
     ),
-    [language, upload, searchPeople, prKey, p.client, p.onThreadUpdated, p.onDiscardPending, p.me, p.route, p.pr.title],
+    [language, upload, searchPeople, prKey, p.client, p.onThreadUpdated, p.onDiscardPending, p.onCommitted, p.me, p.route, p.pr, p.session],
   );
 
   const copyPath = () => {

@@ -2155,6 +2155,57 @@ button.hint:hover {
   color: var(--success);
 }
 
+.outdated {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.suggestion-title .btn {
+  height: 24px;
+  margin: 2px -8px 2px auto;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.suggestion-commit {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--border-muted);
+}
+
+.suggestion-commit input {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--canvas);
+  color: var(--fg);
+}
+
+.suggestion-commit input:focus-visible {
+  border-color: var(--accent-emph);
+  outline: none;
+}
+
+.suggestion-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.suggestion-branch {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .sdiff td.code .cr {
   background: var(--range);
   box-shadow: inset 0 -2px 0 var(--range-line);

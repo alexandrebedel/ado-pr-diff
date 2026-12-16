@@ -27,6 +27,7 @@ export interface PullRequest {
   repoId: string;
   sourceBranch: string;
   targetBranch: string;
+  fork: boolean;
 }
 
 export interface Iteration {
@@ -106,6 +107,7 @@ export interface Thread {
   context?: { first: number; second: number };
   /** Commit of the file version its position refers to, when it isn't the displayed one. */
   origin?: string;
+  written?: Thread;
   /** Its lines no longer exist in the displayed versions. */
   outdated?: boolean;
 }

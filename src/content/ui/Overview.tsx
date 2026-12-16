@@ -9,7 +9,7 @@ import { COVERED_ATTRIBUTE } from '../early';
 import { languageFor } from '../model/highlight';
 import { snippetOf } from '../model/snippet';
 import { basename, dirname } from '../model/tree';
-import type { PrRoute, Thread } from '../model/types';
+import type { PrRoute, PullRequest, Thread } from '../model/types';
 import { CodeSnippet } from './CodeSnippet';
 import { PeopleContext } from './context';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -50,13 +50,13 @@ interface BlockProps {
   session: Session;
   theme: 'light' | 'dark';
   me: string | null;
-  title: string;
+  pr: PullRequest | null;
   linked: boolean;
   onLinkFollowed(): void;
   onThreadUpdated(id: number, update: (thread: Thread) => Thread): void;
 }
 
-function Block({ slot, thread, route, session, theme, me, title, linked, onLinkFollowed, onThreadUpdated }: BlockProps) {
+function Block({ slot, thread, route, session, theme, me, pr, linked, onLinkFollowed, onThreadUpdated }: BlockProps) {
   const { client } = session;
   const language = useMemo(() => (thread.path ? languageFor(thread.path) : null), [thread.path]);
   const [near, setNear] = useState(false);
@@ -116,7 +116,14 @@ function Block({ slot, thread, route, session, theme, me, title, linked, onLinkF
         onUpload={(file) => client.uploadAttachment(file)}
         onSearchPeople={(query) => client.searchPeople(query)}
         me={me}
-        {...threadActions(thread, { client, route, title, me, onThreadUpdated })}
+        {...threadActions(thread, {
+          session,
+          route,
+          pr,
+          me,
+          onCommitted: () => session.forget('iterations'),
+          onThreadUpdated,
+        })}
       />
     </div>
   );
@@ -135,7 +142,7 @@ export function Overview({ route, session, theme, slots, linked, onLinkFollowed,
   const { client } = session;
   const me = useCurrentUser(client);
   const [threads, setThreads] = useState<Thread[] | null>(null);
-  const [title, setTitle] = useState('');
+  const [pr, setPr] = useState<PullRequest | null>(null);
   const people = usePeople(threads ?? NO_THREADS, client);
   const byId = useMemo(() => new Map((threads ?? NO_THREADS).map((thread) => [thread.id, thread])), [threads]);
   const requests = useRef(0);
@@ -148,10 +155,10 @@ export function Overview({ route, session, theme, slots, linked, onLinkFollowed,
     const request = ++requests.current;
     const edited = edits.current;
     try {
-      const [list, pr] = await Promise.all([client.conversations(), session.pullRequest(), draftsReady]);
+      const [list, details] = await Promise.all([client.conversations(), session.pullRequest(), draftsReady]);
       if (request !== requests.current) return;
       if (edited !== edits.current) return load();
-      setTitle(pr.title);
+      setPr(details);
       setThreads(list);
     } catch (error) {
       if (request === requests.current) throw error;
@@ -217,7 +224,7 @@ export function Overview({ route, session, theme, slots, linked, onLinkFollowed,
               session={session}
               theme={theme}
               me={me}
-              title={title}
+              pr={pr}
               linked={linked === slot.id}
               onLinkFollowed={onLinkFollowed}
               onThreadUpdated={onThreadUpdated}

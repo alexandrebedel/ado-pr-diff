@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { AdoClient } from '../ado/api';
 import type { DiffModel } from '../model/diff';
-import { lineMap, moveThreads, positionKey, trackThread, type Position } from '../model/tracking';
+import { lineMap, moveThreads, positionKey, trackThread, type Position, type TrackedLines } from '../model/tracking';
 import type { Side, Thread } from '../model/types';
 
 interface Tracked {
@@ -28,13 +28,13 @@ export function useTrackedThreads(threads: Thread[], model: DiffModel | null, cl
       if (line.oldNo !== null) shown.left.push(line.text);
       if (line.newNo !== null) shown.right.push(line.text);
     }
-    const maps = new Map<string, Promise<Record<Side, Int32Array | null> | null>>();
-    const mapsFor = (thread: Thread, origin: string) => {
-      const key = `${origin}:${thread.path}`;
+    const maps = new Map<string, Promise<{ maps: Record<Side, Int32Array | null>; lines: TrackedLines } | null>>();
+    const mapsFor = (thread: Thread, commit: string) => {
+      const key = `${commit}:${thread.path}`;
       let found = maps.get(key);
       if (!found) {
-        found = client.fileAt(thread.path, origin).then(
-          (lines) => (lines ? { left: lineMap(lines, shown.left), right: lineMap(lines, shown.right) } : null),
+        found = client.fileAt(thread.path, commit).then(
+          (origin) => (origin ? { maps: { left: lineMap(origin, shown.left), right: lineMap(origin, shown.right) }, lines: { origin, shown } } : null),
           () => null,
         );
         maps.set(key, found);
@@ -44,8 +44,8 @@ export function useTrackedThreads(threads: Thread[], model: DiffModel | null, cl
     void Promise.all(
       moving.map(async (thread): Promise<[string, Position]> => {
         const found = await mapsFor(thread, thread.origin ?? '');
-        const { side, line, endLine, outdated } = found ? trackThread(thread, found) : { ...thread, outdated: true };
-        return [positionKey(thread), { side, line, endLine, outdated }];
+        const { side, line, startOffset, endLine, endOffset, outdated } = found ? trackThread(thread, found.maps, found.lines) : { ...thread, outdated: true };
+        return [positionKey(thread), { side, line, startOffset, endLine, endOffset, outdated }];
       }),
     ).then((entries) => {
       if (alive) setTracked({ model, moved: new Map(entries) });
