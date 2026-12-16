@@ -177,8 +177,11 @@ export function FileTree(p: FileTreeProps) {
     const index = latestRows.current.findIndex((row) => row.kind === 'file' && row.file.path === current);
     if (index === -1) return;
     const top = element.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop + index * ROW_HEIGHT;
-    const covered = (head.current?.offsetHeight ?? 0) + 8;
-    if (top < nav.scrollTop + covered) nav.scrollTop = top - covered;
+    const headHeight = head.current?.offsetHeight ?? 0;
+    const covered = headHeight + 8;
+    const busy = nav.matches(':hover') || !!head.current?.matches(':focus-within');
+    if (!busy) nav.scrollTop = top + ROW_HEIGHT / 2 - (headHeight + nav.clientHeight) / 2;
+    else if (top < nav.scrollTop + covered) nav.scrollTop = top - covered;
     else if (top + ROW_HEIGHT > nav.scrollTop + nav.clientHeight - 8) nav.scrollTop = top + ROW_HEIGHT - nav.clientHeight + 8;
   }, [current, nav]);
 
