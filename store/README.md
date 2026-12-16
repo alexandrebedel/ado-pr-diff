@@ -4,7 +4,7 @@ Everything the Chrome Web Store dashboard asks for, ready to paste. The images i
 
 ## Package
 
-Upload `ado-pr-diff-<version>-chrome.zip` from the [latest release](https://github.com/alexandrebedel/ado-pr-diff/releases/latest), or the one `npm run package` writes in `release/`.
+The release workflow uploads each new version, once its [setup](../docs/development.md#setting-up-the-stores) is done. By hand: upload `ado-pr-diff-<version>-chrome.zip` from the [latest release](https://github.com/alexandrebedel/ado-pr-diff/releases/latest), or the one `npm run package` writes in `release/`.
 
 ## Store listing
 
