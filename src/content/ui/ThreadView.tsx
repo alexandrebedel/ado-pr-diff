@@ -1,16 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getDraft } from '../drafts';
+import { excerpt } from '../model/markdown';
 import { decodeMentions } from '../model/mentions';
 import type { Anchor } from '../model/selection';
-import { isResolved } from '../model/threads';
+import { isResolved, threadPlace } from '../model/threads';
 import type { Comment, Person, Thread, ThreadStatus } from '../model/types';
 import type { WorkItemType } from '../model/workItems';
 import { errorMessage, formatDate, timeAgo } from '../util';
 import { useMentionNames } from './context';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 import { Markdown } from './Markdown';
 import { MarkdownEditor } from './MarkdownEditor';
 import { Menu } from './Menu';
+import { outside } from './placement';
 
 const CHOICES: ThreadStatus[] = ['active', 'pending', 'fixed', 'wontFix', 'closed', 'byDesign'];
 const COPIED_MS = 1500;
@@ -34,6 +36,17 @@ const LABELS: Record<ThreadStatus, string> = {
   unknown: 'Active',
 };
 
+const MARKS: Partial<Record<ThreadStatus, IconName>> = { fixed: 'checkCircleFill', closed: 'checkCircleFill', byDesign: 'checkCircleFill', wontFix: 'skip' };
+
+function StatusMark({ status }: { status: ThreadStatus }) {
+  const icon = MARKS[status];
+  return (
+    <span class="mark" data-status={status}>
+      {icon ? <Icon name={icon} size={14} /> : <i />}
+    </span>
+  );
+}
+
 function Avatar({ comment }: { comment: Comment }) {
   const [failed, setFailed] = useState(false);
   if (comment.avatarUrl && !failed) {
@@ -51,6 +64,7 @@ function Avatar({ comment }: { comment: Comment }) {
 interface ThreadViewProps {
   thread: Thread;
   anchor: Anchor | null;
+  detached?: boolean;
   language: string | null;
   draftScope: string;
   onUpload(file: File): Promise<string>;
@@ -91,7 +105,9 @@ function CommentItem({ comment, ...p }: ThreadViewProps & { comment: Comment }) 
 
   return (
     <article class="cmt">
-      <Avatar comment={comment} />
+      <span class="cmt-rail">
+        <Avatar comment={comment} />
+      </span>
       <div class="cmt-main">
         <p class="who">
           <b>{comment.author}</b>
@@ -99,18 +115,6 @@ function CommentItem({ comment, ...p }: ThreadViewProps & { comment: Comment }) 
             {timeAgo(comment.date)}
           </span>
           <span class="cmt-actions">
-            <button
-              class={`ghost like${liked ? ' on' : ''}`}
-              disabled={busy || !p.me || liked}
-              aria-pressed={liked}
-              title={comment.likedBy.length ? `Liked by ${comment.likedBy.join(', ')}` : 'Like'}
-              onClick={(event) => {
-                if (event.isTrusted && !liked) void run(() => p.onLike(comment.id, true));
-              }}
-            >
-              <Icon name="thumbsup" />
-              {comment.likes.length > 0 && <span>{comment.likes.length}</span>}
-            </button>
             {own && !editing && (
               <>
                 <button class="ghost" title="Edit comment" aria-label="Edit comment" disabled={busy} onClick={() => setEditing(true)}>
@@ -129,6 +133,18 @@ function CommentItem({ comment, ...p }: ThreadViewProps & { comment: Comment }) 
                 </button>
               </>
             )}
+            <button
+              class={`ghost like${liked ? ' on' : ''}${comment.likes.length > 0 ? ' kept' : ''}`}
+              disabled={busy || !p.me || liked}
+              aria-pressed={liked}
+              title={comment.likedBy.length ? `Liked by ${comment.likedBy.join(', ')}` : 'Like'}
+              onClick={(event) => {
+                if (event.isTrusted && !liked) void run(() => p.onLike(comment.id, true));
+              }}
+            >
+              <Icon name="thumbsup" />
+              {comment.likes.length > 0 && <span>{comment.likes.length}</span>}
+            </button>
           </span>
         </p>
         {editing ? (
@@ -160,33 +176,39 @@ function CommentItem({ comment, ...p }: ThreadViewProps & { comment: Comment }) 
 }
 
 export function ThreadView(props: ThreadViewProps) {
-  const { thread, anchor, language, onDiscard } = props;
+  const { thread, anchor, detached = false, language, onDiscard } = props;
   const names = useMentionNames(thread.mentions);
+  const place = threadPlace(thread, detached);
   if (thread.pendingId) {
     return (
       <div class="thread pending">
+        <header class="th">
+          <span class="th-lead">
+            <Icon name="issueDraft" />
+          </span>
+          <b class="th-state">Pending</b>
+          <span class="th-place">{place ? `${place} · Sent with your review` : 'Sent with your review'}</span>
+          <span class="thread-tools">
+            <button
+              class="ghost tool"
+              title="Delete this pending comment"
+              aria-label="Delete this pending comment"
+              onClick={(event) => {
+                if (event.isTrusted) onDiscard?.();
+              }}
+            >
+              <Icon name="trash" />
+            </button>
+          </span>
+        </header>
         {thread.comments.map((comment) => (
           <article class="cmt" key={comment.id}>
+            <span class="cmt-rail" />
             <div class="cmt-main">
-              <p class="who">
-                <b>{comment.author}</b>
-                <span class="pending-badge">Pending</span>
-              </p>
               <Markdown source={comment.content} mentions={names} language={language} anchor={anchor} />
             </div>
           </article>
         ))}
-        <div class="foot">
-          <span class="muted">Sent with your review.</span>
-          <button
-            class="btn"
-            onClick={(event) => {
-              if (event.isTrusted) onDiscard?.();
-            }}
-          >
-            Delete
-          </button>
-        </div>
       </div>
     );
   }
@@ -257,12 +279,22 @@ function WorkItemTypes({ load, onPick }: { load(): Promise<WorkItemType[]>; onPi
   );
 }
 
+function stillThere(box: HTMLElement): boolean {
+  const root = box.getRootNode();
+  const active = root instanceof ShadowRoot && document.activeElement === root.host ? root.activeElement : document.activeElement;
+  if (active && active !== document.body && !box.contains(active)) return false;
+  const pane = box.closest('.files');
+  return !pane || !outside(box.getBoundingClientRect(), pane.getBoundingClientRect());
+}
+
 function PostedThread(props: ThreadViewProps) {
-  const { thread, anchor, language, draftScope, onUpload, onSearchPeople, onReply, onStatus } = props;
+  const { thread, anchor, detached = false, language, draftScope, onUpload, onSearchPeople, onReply, onStatus } = props;
   const resolved = isResolved(thread.status);
-  const openKey = `${draftScope}|${thread.id}|${resolved ? 'resolved' : 'active'}`;
+  const stateKey = (done: boolean) => `${draftScope}|${thread.id}|${done ? 'resolved' : 'active'}`;
+  const openKey = stateKey(resolved);
+  const replyKey = `${draftScope}|reply:${thread.id}`;
   const [open, setOpen] = useState(() => openThreads.get(openKey) ?? !resolved);
-  const [replying, setReplying] = useState(() => !!getDraft(`${draftScope}|reply:${thread.id}`));
+  const [replying, setReplying] = useState(() => !!getDraft(replyKey));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -271,6 +303,7 @@ function PostedThread(props: ThreadViewProps) {
   const focusReply = useRef(false);
   const names = useMentionNames(thread.mentions);
   const count = thread.comments.length;
+  const place = threadPlace(thread, detached);
 
   const show = (next: boolean, focus = true) => {
     openThreads.set(openKey, next);
@@ -297,22 +330,40 @@ function PostedThread(props: ThreadViewProps) {
   if (!open) {
     return (
       <div ref={box} class="thread folded" data-status={thread.status} data-thread={thread.id}>
-        <button ref={toggle} class="fold-bar" aria-expanded={false} onClick={() => show(true)}>
-          <Icon name="comment" />
-          <span>
-            {LABELS[thread.status]} conversation · {count} {count > 1 ? 'comments' : 'comment'}
+        <button ref={toggle} class="th" aria-expanded={false} title="Show conversation" onClick={() => show(true)}>
+          <span class="th-lead">
+            <Icon name="chevronRight" />
           </span>
-          <span class="link">Show</span>
+          <StatusMark status={thread.status} />
+          <span class="th-state">{LABELS[thread.status]}</span>
+          <span class="th-excerpt">
+            <b>{thread.comments[0].author}</b> {excerpt(thread.comments[0].content, names)}
+          </span>
+          {place && <span class="th-place">{place}</span>}
+          <span class="th-count" title={`${count} ${count > 1 ? 'comments' : 'comment'}`}>
+            <Icon name="comment" />
+            {count}
+          </span>
         </button>
       </div>
     );
   }
 
-  const changeStatus = async (status: ThreadStatus) => {
+  const hasFocus = () => !!box.current?.matches(':focus-within');
+
+  const changeStatus = async (status: ThreadStatus, focused = hasFocus()) => {
+    const done = isResolved(status);
     setBusy(true);
     setError(null);
     try {
       await onStatus(status);
+      if (done === resolved) return;
+      const element = box.current;
+      const keepOpen = !done || !!element?.querySelector('.editor');
+      openThreads.set(stateKey(done), keepOpen);
+      if (keepOpen) return;
+      toggled.current = focused && !!element && stillThere(element);
+      setOpen(false);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -323,8 +374,21 @@ function PostedThread(props: ThreadViewProps) {
 
   return (
     <div ref={box} class="thread" data-status={thread.status} data-thread={thread.id}>
-      <div class="thread-bar">
-        <Menu label={LABELS[thread.status]} title="Change the conversation status" buttonClass="ghost state" layer>
+      <header class="th">
+        <button ref={toggle} class="ghost th-lead" aria-expanded={true} aria-label="Hide conversation" title="Hide conversation" onClick={() => show(false)}>
+          <Icon name="chevronDown" />
+        </button>
+        <Menu
+          label={
+            <>
+              <StatusMark status={thread.status} />
+              {LABELS[thread.status]}
+            </>
+          }
+          title="Change the conversation status"
+          buttonClass="ghost state"
+          layer
+        >
           {(close) =>
             CHOICES.map((choice) => (
               <button
@@ -338,12 +402,14 @@ function PostedThread(props: ThreadViewProps) {
                   if (choice !== current) void changeStatus(choice);
                 }}
               >
-                <span class="menu-check">{current === choice && <Icon name="check" />}</span>
+                <StatusMark status={choice} />
                 {LABELS[choice]}
+                <span class="menu-check">{current === choice && <Icon name="check" />}</span>
               </button>
             ))
           }
         </Menu>
+        {place && <span class="th-place">{place}</span>}
         <span class="thread-tools">
           <CopyLink link={props.link} />
           <Menu icon="tasklist" title="Create a work item from this conversation" buttonClass="ghost tool" align="right" layer>
@@ -360,11 +426,8 @@ function PostedThread(props: ThreadViewProps) {
               />
             )}
           </Menu>
-          <button ref={toggle} class="link" aria-expanded={true} onClick={() => show(false)}>
-            Hide
-          </button>
         </span>
-      </div>
+      </header>
       {thread.comments.map((comment) => (
         <CommentItem key={comment.id} {...props} comment={comment} />
       ))}
@@ -374,7 +437,7 @@ function PostedThread(props: ThreadViewProps) {
             placeholder="Reply…"
             submitLabel="Reply"
             autoFocus={focusReply.current}
-            draftKey={`${draftScope}|reply:${thread.id}`}
+            draftKey={replyKey}
             anchor={anchor}
             language={language}
             onUpload={onUpload}
@@ -383,6 +446,13 @@ function PostedThread(props: ThreadViewProps) {
             onSubmit={async (content) => {
               await onReply(content);
               setReplying(false);
+            }}
+            secondaryLabel={resolved ? undefined : 'Reply and resolve'}
+            onSecondary={async (content) => {
+              const focused = hasFocus();
+              await onReply(content);
+              setReplying(false);
+              void changeStatus('fixed', focused);
             }}
             onCancel={() => setReplying(false)}
           />
@@ -397,15 +467,18 @@ function PostedThread(props: ThreadViewProps) {
             Reply…
           </button>
         )}
-        <button
-          class="btn"
-          disabled={busy}
-          onClick={(event) => {
-            if (event.isTrusted) void changeStatus(resolved ? 'active' : 'fixed');
-          }}
-        >
-          {resolved ? 'Reactivate conversation' : 'Resolve conversation'}
-        </button>
+        {!replying && (
+          <button
+            class="btn"
+            disabled={busy}
+            onClick={(event) => {
+              if (event.isTrusted) void changeStatus(resolved ? 'active' : 'fixed');
+            }}
+          >
+            {!resolved && <Icon name="check" />}
+            {resolved ? 'Reactivate' : 'Resolve'}
+          </button>
+        )}
       </div>
       {error && <p class="error pad">{error}</p>}
     </div>

@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { computeDiff } from '../model/diff';
 import { languageForFence } from '../model/highlight';
+import { commonIndent, cutTokens, shiftRanges } from '../model/indent';
 import { isAttachmentUrl, parseMarkdown, type Block, type Inline } from '../model/markdown';
 import { appliedRange, applySuggestion, isPartial, rangesByLine, type Anchor } from '../model/selection';
 import { Icon } from './icons';
@@ -56,12 +57,13 @@ function renderLines(lines: Inline[][]) {
 function AnchorRows({ lines, language, kind, range, className }: { lines: string[]; language: string | null; kind: 'add' | 'ctx'; range: [number, number] | null; className: string }) {
   const tokens = useTokens(lines, language);
   const ranges = range ? rangesByLine(lines, range[0], range[1]) : [];
+  const indent = commonIndent(lines);
   return (
     <>
       {tokens.map((line, index) => (
         <tr key={index}>
           <td class={`code ${kind}`} data-sign={SIGN[kind]}>
-            {renderTokens(line, [{ ranges: ranges[index] ?? [], className }])}
+            {renderTokens(cutTokens(line, indent), [{ ranges: shiftRanges(ranges[index] ?? [], indent), className }])}
           </td>
         </tr>
       ))}
@@ -86,6 +88,7 @@ function SuggestionDiff({ lines, after, language }: { lines: string[]; after: st
   const model = useMemo(() => computeDiff(lines, after), [lines.join('\n'), after.join('\n')]);
   const before = useTokens(lines, language);
   const next = useTokens(after, language);
+  const indent = commonIndent([...lines, ...after]);
   return (
     <>
       {model.lines.map((line, index) => {
@@ -93,7 +96,7 @@ function SuggestionDiff({ lines, after, language }: { lines: string[]; after: st
         return (
           <tr key={index}>
             <td class={`code ${line.kind}`} data-sign={SIGN[line.kind]}>
-              {renderTokens(tokens ?? [], [{ ranges: line.marks ?? [], className: 'x' }])}
+              {renderTokens(cutTokens(tokens ?? [], indent), [{ ranges: shiftRanges(line.marks ?? [], indent), className: 'x' }])}
             </td>
           </tr>
         );

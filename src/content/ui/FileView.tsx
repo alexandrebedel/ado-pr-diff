@@ -236,6 +236,7 @@ function FileViewImpl(p: FileViewProps) {
         <ThreadView
           thread={thread}
           anchor={context.anchor}
+          detached={context.detached}
           draftScope={prKey}
           language={language}
           onUpload={upload}
@@ -394,7 +395,7 @@ function FileViewImpl(p: FileViewProps) {
   const body = note ? (
     <>
       {note}
-      {threadsShown && p.threads.length > 0 && <div class="orphans">{p.threads.map((thread) => renderThread(thread, { anchor: null }))}</div>}
+      {threadsShown && p.threads.length > 0 && <div class="orphans">{p.threads.map((thread) => renderThread(thread, { anchor: null, detached: true }))}</div>}
     </>
   ) : (
     content

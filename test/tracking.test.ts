@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineMap, trackThread, withOrigin } from '../src/content/model/tracking';
+import { lineMap, moveThreads, positionKey, trackThread, withOrigin } from '../src/content/model/tracking';
 import type { Iteration, Thread } from '../src/content/model/types';
 
 const iteration = (id: number, common = 'base'): Iteration => ({ id, sourceCommit: `S${id}`, commonCommit: common, date: '', description: '' });
@@ -78,5 +78,21 @@ describe('trackThread', () => {
   it('accepts a selection that ends at the start of the line after the last one', () => {
     const maps = { left: null, right: lineMap(origin, ['zero', ...origin]) };
     expect(trackThread(thread({ line: 4, endLine: 5, endOffset: 1 }), maps)).toMatchObject({ side: 'right', line: 5, endLine: 6 });
+  });
+});
+
+describe('moveThreads', () => {
+  const written = thread({ id: 7, origin: 's1' });
+  const moved = new Map([[positionKey(written), { side: 'right' as const, line: 9, endLine: 9, outdated: undefined }]]);
+
+  it('keeps the found position when the comments or the status change', () => {
+    const answered: Thread = { ...written, status: 'fixed', mentions: { a: 'b' } };
+    expect(moveThreads([answered], moved)).toEqual([{ ...answered, line: 9, endLine: 9, origin: undefined }]);
+  });
+
+  it('holds back a thread until its position is known', () => {
+    const other = thread({ id: 8 });
+    expect(moveThreads([thread({ id: 9, origin: 's1' }), other], moved)).toEqual([other]);
+    expect(moveThreads([{ ...written, line: 3 }], moved)).toEqual([]);
   });
 });

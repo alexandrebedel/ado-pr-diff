@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { AdoClient } from '../ado/api';
 import type { DiffModel } from '../model/diff';
-import { lineMap, trackThread } from '../model/tracking';
+import { lineMap, moveThreads, positionKey, trackThread, type Position } from '../model/tracking';
 import type { Side, Thread } from '../model/types';
 
 interface Tracked {
-  threads: Thread[];
   model: DiffModel;
-  out: Thread[];
+  moved: ReadonlyMap<string, Position>;
 }
+
+const NOT_MOVED: ReadonlyMap<string, Position> = new Map();
 
 /**
  * Moves the threads written on another version of the file to the displayed lines. Until their old version
@@ -16,10 +17,11 @@ interface Tracked {
  */
 export function useTrackedThreads(threads: Thread[], model: DiffModel | null, client: AdoClient): Thread[] {
   const [tracked, setTracked] = useState<Tracked | null>(null);
-  const moving = threads.some((thread) => thread.origin);
+  const moving = threads.filter((thread) => thread.origin);
+  const movingKey = moving.map(positionKey).join('\n');
 
   useEffect(() => {
-    if (!moving || !model) return;
+    if (!movingKey || !model) return;
     let alive = true;
     const shown: Record<Side, string[]> = { left: [], right: [] };
     for (const line of model.lines) {
@@ -40,20 +42,19 @@ export function useTrackedThreads(threads: Thread[], model: DiffModel | null, cl
       return found;
     };
     void Promise.all(
-      threads.map(async (thread) => {
-        if (!thread.origin) return thread;
-        const found = await mapsFor(thread, thread.origin);
-        return found ? trackThread(thread, found) : { ...thread, origin: undefined, outdated: true };
+      moving.map(async (thread): Promise<[string, Position]> => {
+        const found = await mapsFor(thread, thread.origin ?? '');
+        const { side, line, endLine, outdated } = found ? trackThread(thread, found) : { ...thread, outdated: true };
+        return [positionKey(thread), { side, line, endLine, outdated }];
       }),
-    ).then((out) => {
-      if (alive) setTracked({ threads, model, out });
+    ).then((entries) => {
+      if (alive) setTracked({ model, moved: new Map(entries) });
     });
     return () => {
       alive = false;
     };
-  }, [moving, threads, model, client]);
+  }, [movingKey, model, client]);
 
-  if (!moving || !model) return threads;
-  if (tracked && tracked.threads === threads && tracked.model === model) return tracked.out;
-  return threads.filter((thread) => !thread.origin);
+  const moved = tracked?.model === model ? tracked.moved : NOT_MOVED;
+  return useMemo(() => (movingKey && model ? moveThreads(threads, moved) : threads), [threads, movingKey, model, moved]);
 }

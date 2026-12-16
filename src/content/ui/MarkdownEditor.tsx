@@ -409,32 +409,33 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
             if (e.isTrusted && files.length) void uploadAll(files);
           }}
         />
-        <span class="spacer" />
-        {p.onCancel && (
-          <button class="btn" onClick={cancel}>
-            Cancel
-          </button>
-        )}
-        {p.onSecondary && p.secondaryLabel && (
+        <span class="editor-actions">
+          {p.onCancel && (
+            <button class="btn" onClick={cancel}>
+              Cancel
+            </button>
+          )}
+          {p.onSecondary && p.secondaryLabel && (
+            <button
+              class="btn"
+              disabled={busy || uploads > 0 || !text.trim()}
+              onClick={(event) => {
+                if (event.isTrusted && p.onSecondary) void submit(p.onSecondary);
+              }}
+            >
+              {p.secondaryLabel}
+            </button>
+          )}
           <button
-            class="btn"
+            class="btn primary"
             disabled={busy || uploads > 0 || !text.trim()}
             onClick={(event) => {
-              if (event.isTrusted && p.onSecondary) void submit(p.onSecondary);
+              if (event.isTrusted) void submit();
             }}
           >
-            {p.secondaryLabel}
+            {busy ? 'Saving…' : p.submitLabel}
           </button>
-        )}
-        <button
-          class="btn primary"
-          disabled={busy || uploads > 0 || !text.trim()}
-          onClick={(event) => {
-            if (event.isTrusted) void submit();
-          }}
-        >
-          {busy ? 'Saving…' : p.submitLabel}
-        </button>
+        </span>
       </div>
       {error && <p class="error pad">{error}</p>}
     </div>

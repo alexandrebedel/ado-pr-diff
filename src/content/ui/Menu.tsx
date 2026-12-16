@@ -4,7 +4,7 @@ import { Icon, type IconName } from './icons';
 import { outside, placeMenu } from './placement';
 
 interface MenuProps {
-  label?: string;
+  label?: ComponentChildren;
   icon?: IconName;
   title?: string;
   active?: boolean;
