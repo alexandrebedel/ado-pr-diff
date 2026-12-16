@@ -35,13 +35,13 @@ Build from source with Node.js 22 (the CI version):
   npm run package
 This writes release/ado-pr-diff-<version>-firefox.zip, built by esbuild from src/ (configuration in build.mjs). The zip has sorted entries and fixed timestamps, so it can be compared with the uploaded file. `npm run build:firefox` writes the same files, unzipped, to dist-firefox/.
 
-Bundled third-party libraries, from npm (versions in package-lock.json): preact, diff (jsdiff), highlight.js. File icons come from @primer/octicons and material-icon-theme, generated into src/content/ui/generated/icons.ts by scripts/generate-icons.mjs.
+Bundled third-party libraries, from npm (versions in package-lock.json): preact, diff (jsdiff), highlight.js, markdown-it. File icons come from @primer/octicons and material-icon-theme, generated into src/content/ui/generated/icons.ts by scripts/generate-icons.mjs.
 
 The diff and highlighting worker is bundled into content.js as a string and started from a Blob URL (src/content/offload.ts). No remote code is loaded.
 
 Network: the extension only calls dev.azure.com, the page's own origin, with the user's existing session. No analytics, no other host.
 
-Testing: it needs an Azure DevOps account. Open any pull request on dev.azure.com and go to the Files tab. The "ADO view" button in the toolbar brings back the native view.
+Testing: it needs an Azure DevOps account. Open any pull request on dev.azure.com and go to the Files tab. The "ADO view" button in the toolbar brings back the native view. The comment threads of the Overview tab are replaced too, with their own "ADO view" button next to the activity filter.
 ```
 
 ## Images
