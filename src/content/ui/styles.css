@@ -1667,6 +1667,13 @@ tr.thread-row > td {
   padding: 0 4px;
 }
 
+.th .ghost.code-toggle {
+  padding: 0 8px;
+  color: var(--fg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .th .popover {
   min-width: 180px;
   font-size: 14px;

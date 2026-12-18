@@ -14,9 +14,9 @@ import { CodeSnippet } from './CodeSnippet';
 import { PeopleContext } from './context';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useCurrentUser, usePeople } from './people';
-import { useCodeSource } from './codeSource';
+import { useCodeSource, useLatestSource, type CodeState } from './codeSource';
 import { threadActions } from './threadActions';
-import { findThread, revealThread, ThreadView, type ThreadSource } from './ThreadView';
+import { findThread, revealThread, ThreadView, type CodeToggle, type ThreadSource } from './ThreadView';
 import { watchVisibility } from './visibility';
 
 const REFRESH_DELAY_MS = 400;
@@ -61,9 +61,18 @@ function Block({ slot, thread, route, session, theme, me, pr, linked, onLinkFoll
   const language = useMemo(() => (thread.path ? languageFor(thread.path) : null), [thread.path]);
   const [near, setNear] = useState(false);
   const [shown, setShown] = useState(false);
-  const code = useCodeSource(session, thread, language, near && shown);
+  const [original, setOriginal] = useState(false);
+  const latest = useLatestSource(session, thread, language, near && shown);
+  const current = !original && latest.kind === 'ready' ? latest : null;
+  const waiting = !original && latest.kind === 'loading' ? latest : null;
+  const written = useCodeSource(session, thread, language, near && shown && !current && !waiting);
+  const code: CodeState = current ? { kind: 'ready', source: current.source } : waiting ?? written;
+  const placed = useMemo(
+    (): Thread => (current ? { ...thread, ...current.position, written: thread } : latest.kind === 'gone' ? { ...thread, outdated: true } : thread),
+    [thread, current, latest],
+  );
   const lines = code.kind === 'ready' ? code.source.model.lines : null;
-  const snippet = useMemo(() => (lines ? snippetOf(lines, thread) : null), [lines, thread]);
+  const snippet = useMemo(() => (lines ? snippetOf(lines, placed) : null), [lines, placed]);
 
   useLayoutEffect(() => {
     const owner = String(slot.id);
@@ -102,21 +111,37 @@ function Block({ slot, thread, route, session, theme, me, pr, linked, onLinkFoll
 
   const source: ThreadSource = {
     file: thread.path ? { name: basename(thread.path), folder: dirname(thread.path).replace(/^\/|\/$/g, ''), onOpen } : null,
-    code: thread.path && thread.side !== 'file' ? <CodeSnippet thread={thread} state={code} snippet={snippet} onShown={() => setShown(true)} /> : null,
   };
+  const hasCode = !!thread.path && thread.side !== 'file';
+  const view = original ? 'original' : 'latest';
+  const codeToggle: CodeToggle | undefined = !hasCode
+    ? undefined
+    : latest.kind === 'ready'
+      ? { label: original ? 'View latest diff' : 'View original diff', onToggle: () => setOriginal(!original) }
+      : latest.kind === 'failed'
+        ? {
+            label: 'View latest diff',
+            onToggle: () => {
+              setOriginal(false);
+              latest.retry();
+            },
+          }
+        : undefined;
 
   return (
     <div class="root overview" data-theme={theme}>
       <ThreadView
-        thread={thread}
-        anchor={thread.side === 'right' ? snippet?.anchor ?? null : null}
+        thread={placed}
+        anchor={placed.side === 'right' ? snippet?.anchor ?? null : null}
         source={source}
+        code={hasCode ? <CodeSnippet key={view} thread={placed} state={code} snippet={snippet} onShown={() => setShown(true)} /> : null}
+        codeToggle={codeToggle}
         draftScope={routeKey(route)}
         language={language}
         onUpload={(file) => client.uploadAttachment(file)}
         onSearchPeople={(query) => client.searchPeople(query)}
         me={me}
-        {...threadActions(thread, {
+        {...threadActions(placed, {
           session,
           route,
           pr,
