@@ -19,11 +19,11 @@
 
 ## Highlights
 
-- **The whole PR on one page.** Every file is stacked and syntax-highlighted, added files included, with changed words marked inside the line. Unified or split view.
+- **The whole PR on one page.** Every file is stacked and syntax-highlighted, added files included, with changed words marked inside the line. Unified or split view, and any file expands to its full content from its header.
 - **A file tree that keeps up.** Filter by name or extension, hide viewed files, color icons. The "Viewed" checkbox stays in sync with Azure DevOps.
 - **Compare any updates.** Pick one update, a range, or all changes. A banner tells you when the author pushes something new.
 - **Comment like on GitHub.** Inline threads, a Markdown editor with preview, code suggestions you can commit with **Apply change**, `@` mentions, and drafts that survive a reload.
-- **The Overview tab too.** Its comment threads get the same blocks, each with the code it was written on. **ADO view** brings back the native ones.
+- **The Overview tab too.** Its comment threads get the same blocks, each with the latest code of its lines and the original diff a click away. **ADO view** brings back the native ones.
 - **Batch your review.** "Start a review", then submit every comment with your vote in one go.
 - **Build results on the lines.** Errors and warnings from the PR build show up where they happen.
 - **Search the whole PR.** <kbd>Ctrl</kbd>+<kbd>F</kbd> also finds matches in collapsed context and in files not rendered yet.

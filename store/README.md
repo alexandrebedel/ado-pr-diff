@@ -13,12 +13,12 @@ The release workflow uploads each new version, once its [setup](../docs/developm
 ```text
 ADO PR Diff replaces the Files tab of Azure DevOps pull requests with a GitHub-style "Files changed" view. Open a pull request on dev.azure.com, go to the Files tab, and review.
 
-• The whole PR on one page: every file stacked and syntax-highlighted, with changed words marked inside the line. Unified or split view.
+• The whole PR on one page: every file stacked and syntax-highlighted, with changed words marked inside the line. Unified or split view, and any file expands to its full content.
 • A file tree that keeps up: filter by name or extension, hide viewed files. The "Viewed" checkbox stays in sync with Azure DevOps.
 • Compare any updates: one update, a range, or all changes. A banner tells you when the author pushes something new.
 • Comment like on GitHub: inline threads, a Markdown editor with preview, code suggestions, @ mentions, and drafts that survive a reload.
 • Apply a code suggestion in one commit, straight from the conversation.
-• The same comment threads in the Overview tab, with the code they were written on.
+• The same comment threads in the Overview tab, with the latest code of their lines and the original diff a click away.
 • Batch your review: "Start a review", then submit every comment with your vote in one go.
 • Build results on the lines: errors and warnings from the PR build show up where they happen.
 • Search the whole PR: Ctrl+F also finds matches in collapsed context and in files not rendered yet.
