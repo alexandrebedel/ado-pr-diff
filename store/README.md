@@ -40,7 +40,7 @@ Not affiliated with Microsoft or GitHub.
 | Category | Developer Tools |
 | Language | English |
 | Store icon (128 × 128) | [`../icons/icon-128.png`](../icons/icon-128.png) |
-| Screenshots (1280 × 800), in this order | [`screenshots/`](screenshots) `1-files-changed`, `2-suggestion`, `3-review`, `4-updates`, `5-split-dark` |
+| Screenshots (1280 × 800), in this order | [`screenshots/`](screenshots) `1-files-changed`, `2-suggestion`, `3-review`, `4-overview`, `5-split-dark` |
 | Small promo tile (440 × 280) | [`small-promo-tile.png`](small-promo-tile.png) |
 | Marquee promo tile (1400 × 560) | Optional, none |
 | Homepage URL | `https://github.com/alexandrebedel/ado-pr-diff` |

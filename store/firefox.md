@@ -51,7 +51,7 @@ After the submission, in **Edit Product Page**:
 | Field | Value |
 |---|---|
 | Icon | From the manifest, or [`../icons/icon-128.png`](../icons/icon-128.png) |
-| Screenshots, in this order | [`screenshots/`](screenshots) `1-files-changed`, `2-suggestion`, `3-review`, `4-updates`, `5-split-dark` |
+| Screenshots, in this order | [`screenshots/`](screenshots) `1-files-changed`, `2-suggestion`, `3-review`, `4-overview`, `5-split-dark` |
 
 ## New versions
 
