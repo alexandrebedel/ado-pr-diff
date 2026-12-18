@@ -24,6 +24,7 @@ import { threadActions } from './threadActions';
 import { ThreadView } from './ThreadView';
 import { useTrackedThreads } from './trackedThreads';
 import { getDraft } from '../drafts';
+import { holdScroll, type HoldTarget } from './shortcuts';
 import { markHidden } from './tokens';
 import { watchVisibility } from './visibility';
 
@@ -78,6 +79,28 @@ function noChanges(kind: ChangeKind, empty: boolean, hideWhitespace: boolean, in
   if (invisible === 'endings') return 'Only line endings or the byte order mark changed.';
   if (invisible === 'encoding') return 'The changed bytes are not valid UTF-8 and cannot be shown.';
   return 'No changes.';
+}
+
+function readingLine(section: HTMLElement, root: HTMLElement): { index: number; margin: number } | null {
+  const top = root.getBoundingClientRect().top;
+  if (section.getBoundingClientRect().top >= top) return null;
+  const below = section.querySelector('.fh')?.getBoundingClientRect().bottom ?? top;
+  for (const cell of section.querySelectorAll<HTMLElement>('td.code[data-i]')) {
+    const box = cell.getBoundingClientRect();
+    if (box.bottom > below) return { index: Number(cell.dataset.i), margin: box.top - top };
+  }
+  return null;
+}
+
+function lineNear(section: HTMLElement, index: number, margin: number): HoldTarget | null {
+  const exact = section.querySelector<HTMLElement>(`td.code[data-i="${index}"]`);
+  if (exact) return { element: exact, margin };
+  let before: HTMLElement | null = null;
+  for (const cell of section.querySelectorAll<HTMLElement>('td.code[data-i]')) {
+    if (Number(cell.dataset.i) > index) return { element: before ?? cell, margin };
+    before = cell;
+  }
+  return before ? { element: before, margin } : null;
 }
 
 export const FileView = memo(FileViewImpl);
@@ -380,11 +403,10 @@ function FileViewImpl(p: FileViewProps) {
 
   const toggleFull = () => {
     const section = ref.current;
-    if (full && section && root && section.getBoundingClientRect().top < root.getBoundingClientRect().top) {
-      requestAnimationFrame(() => root.scrollTo({ top: section.offsetTop - 8 }));
-    }
+    const reading = section && root ? readingLine(section, root) : null;
     setFull(!full);
     setOpen(true);
+    if (section && root && reading) holdScroll(root, () => lineNear(section, reading.index, reading.margin));
   };
 
   const fileUrl = `/${p.route.org}/${p.route.project}/_git/${p.route.repo}?path=${encodeURIComponent(p.file.path)}&version=GB${encodeURIComponent(p.pr.sourceBranch)}&_a=contents`;

@@ -1,7 +1,7 @@
 import type { ComponentChildren, VNode } from 'preact';
 import { memo } from 'preact/compat';
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { CONTEXT_LINES, layout, toSplitRows, type DiffLine, type DiffModel, type Expansion, type LayoutItem, type Range } from '../model/diff';
+import { CONTEXT_LINES, lastMarkedRow, layout, toSplitRows, type DiffLine, type DiffModel, type Expansion, type LayoutItem, type Range } from '../model/diff';
 import { spanIndexes } from '../model/links';
 import { findRanges } from '../model/search';
 import type { TokenLine } from '../model/highlight';
@@ -469,8 +469,9 @@ function DiffBodyImpl(p: DiffBodyProps) {
     if (p.showThreads) for (const indexes of placement.covered.values()) for (const index of indexes) set.add(index);
     if (p.reveal) set.add(p.reveal.index);
     for (const index of annotations.byIndex.keys()) set.add(index);
+    for (const target of composers) for (let index = target.start.index; index <= target.end.index; index++) set.add(index);
     return set;
-  }, [placement, p.showThreads, p.reveal, annotations, stickyPins, stickyPins.size]);
+  }, [placement, p.showThreads, p.reveal, annotations, composers, stickyPins, stickyPins.size]);
   const items = useMemo(() => layout(p.model.lines, p.full ? Infinity : CONTEXT_LINES, pinned, expanded), [p.model, p.full, pinned, expanded]);
   const rows = useMemo<Row[]>(
     () => (p.split ? toSplitRows(items, p.model.lines) : items.map((item) => (item.type === 'hunk' ? { type: 'hunk', item } : { type: 'line', index: item.index }))),
@@ -507,10 +508,12 @@ function DiffBodyImpl(p: DiffBodyProps) {
     return rows.findIndex((row) => (row.type === 'line' ? row.index === targetIndex : row.type === 'pair' ? row.left === targetIndex || row.right === targetIndex : false));
   }, [rows, targetIndex]);
   const revealed = useRef('');
+  const markedRow = useMemo(() => (p.full ? lastMarkedRow(rows, p.model.lines, pinned) : -1), [p.full, rows, p.model, pinned]);
+  const neededRow = Math.max(revealRow, markedRow);
 
   useEffect(() => {
-    if (revealRow >= limit) setGrowth({ model: p.model, split: p.split, limit: revealRow + ROWS_PER_BODY });
-  }, [revealRow, limit, p.model, p.split]);
+    if (neededRow >= limit) setGrowth({ model: p.model, split: p.split, limit: neededRow + ROWS_PER_BODY });
+  }, [neededRow, limit, p.model, p.split]);
 
   useEffect(() => {
     if (!scrollTarget || revealed.current === scrollTarget.key || revealRow < 0 || revealRow >= limit) return;

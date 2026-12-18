@@ -292,6 +292,15 @@ export function layout(
   return items;
 }
 
+export function lastMarkedRow(rows: ReadonlyArray<LayoutItem | SplitRow>, lines: DiffLine[], pinned: ReadonlySet<number>): number {
+  const marked = (index: number | null) => index !== null && (lines[index].kind !== 'ctx' || pinned.has(index));
+  for (let row = rows.length - 1; row >= 0; row--) {
+    const item = rows[row];
+    if (item.type === 'line' ? marked(item.index) : item.type === 'pair' && (marked(item.left) || marked(item.right))) return row;
+  }
+  return -1;
+}
+
 export function toSplitRows(items: LayoutItem[], lines: DiffLine[]): SplitRow[] {
   const rows: SplitRow[] = [];
   let k = 0;

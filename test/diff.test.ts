@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeDiff, hidesLines, hunkHeader, layout, lineStats, splitLines, toSplitRows } from '../src/content/model/diff';
+import { computeDiff, hidesLines, hunkHeader, lastMarkedRow, layout, lineStats, splitLines, toSplitRows } from '../src/content/model/diff';
 
 const numbered = (count: number, prefix = 'line') => Array.from({ length: count }, (_, i) => `${prefix} ${i + 1}`);
 
@@ -133,6 +133,22 @@ describe('layout', () => {
     const items = layout(model.lines, Infinity, new Set(), new Map());
     expect(items.filter((i) => i.type === 'line')).toHaveLength(model.lines.length);
     expect(items.filter((i) => i.type === 'hunk')).toEqual([expect.objectContaining({ hidden: 0, header: expect.stringMatching(/^@@ -1,60 \+1,60 @@/) })]);
+  });
+});
+
+describe('lastMarkedRow', () => {
+  it('finds the last changed or pinned row of the whole file', () => {
+    const before = numbered(60);
+    const after = [...before];
+    after[9] = 'changed';
+    const model = computeDiff(before, after);
+    const items = layout(model.lines, Infinity, new Set(), new Map());
+    const changed = items.findIndex((i) => i.type === 'line' && model.lines[i.index].kind === 'add');
+    expect(lastMarkedRow(items, model.lines, new Set())).toBe(changed);
+    const pinned = model.lines.findIndex((l) => l.newNo === 50);
+    expect(lastMarkedRow(items, model.lines, new Set([pinned]))).toBe(items.findIndex((i) => i.type === 'line' && i.index === pinned));
+    const rows = toSplitRows(items, model.lines);
+    expect(rows[lastMarkedRow(rows, model.lines, new Set())]).toMatchObject({ type: 'pair', right: model.lines.findIndex((l) => l.kind === 'add') });
   });
 });
 
