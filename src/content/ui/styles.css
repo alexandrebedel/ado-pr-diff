@@ -5,7 +5,8 @@
 .root {
   --gutter: 16px;
   --page: rgb(var(--palette-neutral-2, 255, 255, 255));
-  --canvas: #ffffff;
+  --canvas: rgb(var(--palette-neutral-0, 255, 255, 255));
+  --overlay: var(--callout-background-color, #ffffff);
   --subtle: rgb(var(--palette-neutral-4, 246, 248, 250));
   --fg: var(--text-primary-color, #1f2328);
   --muted: var(--text-secondary-color, #59636e);
@@ -72,7 +73,8 @@
 
 .root[data-theme="dark"] {
   --page: rgb(var(--palette-neutral-2, 13, 17, 23));
-  --canvas: #0d1117;
+  --canvas: color-mix(in srgb, rgb(var(--palette-neutral-2, 13, 17, 23)) 85%, #000);
+  --overlay: var(--callout-background-color, #151b23);
   --subtle: rgb(var(--palette-neutral-4, 21, 27, 35));
   --fg: var(--text-primary-color, #f0f6fc);
   --muted: var(--text-secondary-color, #9198a1);
@@ -264,7 +266,7 @@
   max-height: 60vh;
   overflow: auto;
   padding: 8px;
-  background: var(--canvas);
+  background: var(--overlay);
   border: 1px solid var(--border);
   border-radius: 4px;
   box-shadow: var(--shadow);
@@ -1021,7 +1023,7 @@
   gap: 4px;
   width: 360px;
   padding: 12px 16px;
-  background: var(--canvas);
+  background: var(--overlay);
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: var(--shadow);
@@ -1169,7 +1171,7 @@
   align-items: center;
   gap: 4px;
   padding: 6px 8px;
-  background: var(--canvas);
+  background: var(--overlay);
   border: 1px solid var(--border);
   border-radius: 6px;
   box-shadow: var(--shadow);
@@ -2363,7 +2365,7 @@ button.hint:hover {
 }
 
 .root.switch.floating {
-  --btn-bg: var(--canvas);
+  --btn-bg: var(--overlay);
   --btn-hover: var(--subtle);
   position: fixed;
   inset: auto 20px 20px auto;
