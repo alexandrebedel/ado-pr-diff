@@ -99,6 +99,49 @@ describe('trackThread', () => {
     expect(track(item, ['if (x) {', '  a();', '  b();', '  end();', '}'], null, from)).toMatchObject({ line: 2, endLine: 4, endOffset: 1 });
   });
 
+  it('follows a line changed in place, on the same characters', () => {
+    const from = ['var partner = Get();', '        if (partner == null)', '        {'];
+    const part = thread({ line: 2, endLine: 2, startOffset: 13, endOffset: 20 });
+    const fixed = ['var partner = Get();', '        if (partner == null || string.IsNullOrWhiteSpace(partner.Secret))', '        {'];
+    const moved = track(part, fixed, null, from);
+    expect(moved).toMatchObject({ side: 'right', line: 2, endLine: 2, startOffset: 13, endOffset: 20 });
+    expect(moved.outdated).toBeUndefined();
+  });
+
+  it('follows a range changed in place after lines were added above', () => {
+    expect(track(thread({ line: 2, endLine: 3 }), ['zero', 'one', 'two(x)', 'three(x)', 'four'])).toMatchObject({ side: 'right', line: 3, endLine: 4 });
+  });
+
+  it('prefers the unchanged line on the old side to the line that replaced it', () => {
+    expect(track(thread({ line: 2 }), ['one', 'two(x)', 'three', 'four'], origin)).toMatchObject({ side: 'left', line: 2 });
+  });
+
+  it('puts a line on the last line of a shorter replacement', () => {
+    expect(track(thread({ line: 3 }), ['one', 'two(three)', 'four'])).toMatchObject({ side: 'right', line: 2 });
+    expect(track(thread({ line: 2, endLine: 3 }), ['one', 'two(three)', 'four']).outdated).toBe(true);
+  });
+
+  it('leaves a comment outdated when the line that replaced it is unrelated', () => {
+    expect(track(thread({ line: 2 }), ['one', 'return compute(x);', 'three', 'four']).outdated).toBe(true);
+  });
+
+  it('follows a changed line on its own side only', () => {
+    const from = ['a();', 'call(x);', 'b();'];
+    expect(track(thread({ line: 2 }), ['a();', 'b();'], ['a();', 'call(y);', 'b();'], from).outdated).toBe(true);
+  });
+
+  it('covers the whole line when the selected characters changed', () => {
+    const from = ['if (a) {', '    foo();', '}'];
+    const part = thread({ line: 2, endLine: 2, startOffset: 5, endOffset: 11 });
+    expect(track(part, ['if (a) {', '    foo(bar);', '}'], null, from)).toMatchObject({ line: 2, endLine: 2, startOffset: 1, endOffset: 14 });
+  });
+
+  it('keeps the unchanged end of a range whose first line changed', () => {
+    const from = ['x = 1;', 'call(a, b);', 'done();'];
+    const range = thread({ line: 2, endLine: 3, startOffset: 6, endOffset: 5 });
+    expect(track(range, ['x = 1;', 'call(c, a, b);', 'done();'], null, from)).toMatchObject({ line: 2, endLine: 3, startOffset: 1, endOffset: 5 });
+  });
+
   it('keeps a selection on the same characters when its line is indented again', () => {
     const from = ['if (a) {', '    foo();', '}'];
     const part = thread({ line: 2, endLine: 2, startOffset: 5, endOffset: 11 });

@@ -54,7 +54,7 @@
 - Copy a link to a thread, or start a work item from it: the new work item form opens with the pull request, the file and the comments in its description.
 - A file link from the Overview tab opens the file and scrolls to its thread.
 - The arrow at the top of a thread folds it to one line: its status, the first words of the first comment and the number of comments. Resolved threads start folded, and a thread folds when you resolve it.
-- A comment written on an older update follows its line into the version you're looking at, even onto a deleted line. If that line no longer exists, the comment is listed below the file, under **Comments on lines outside this diff**.
+- A comment written on an older update follows its line into the version you're looking at, even onto a deleted line or onto the line that replaced it, as Azure DevOps does. If that line no longer exists, the comment is listed below the file, under **Comments on lines outside this diff**. **View original diff** in the thread shows the code it was written on.
 - Start a new thread with the **+** button that shows up when you hover a line.
 - Comment on a whole file with the **+** button in its header. The thread shows at the top of the file.
 - Edit and delete your own comments. Like a comment, with a counter.
@@ -76,7 +76,7 @@
 ## Overview tab
 
 - The comment threads of the Overview tab use the same blocks as the diff: status menu, replies, **Reply and resolve**, suggestions, likes, link and work item. Everything else on the page stays native.
-- A thread on a file shows the code it was written on, in the version it was written on, with its lines tinted. The arrows above the excerpt show more lines.
+- A thread on a file shows its lines in the latest update, tinted, as Azure DevOps does: you see the fix pushed after the comment. **View original diff** shows the code it was written on, **View latest diff** goes back. The arrows above the excerpt show more lines.
 - The file name opens the thread in the Files tab. Comments without a file are marked **General comment**.
 - Resolved threads start folded to one line. Closed messages posted by a service account, such as a build, start open: they inform more than they discuss.
 - **ADO view**, next to the activity filter, brings the native comments back, and **GitHub view** shows the blocks again. The choice is remembered, separately from the one for the Files tab.

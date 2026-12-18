@@ -142,7 +142,7 @@ const LINE_NUMBER = /^\d+$/;
 
 function numberCell(target: EventTarget | null, split: boolean): HTMLTableCellElement | null {
   const cell = target instanceof Element ? target.closest('td.num') : null;
-  if (!(cell instanceof HTMLTableCellElement) || cell.classList.contains('exp')) return null;
+  if (!(cell instanceof HTMLTableCellElement) || cell.classList.contains('exp') || cell.closest('.snippet')) return null;
   if (LINE_NUMBER.test(cell.textContent ?? '')) return cell;
   if (split) return null;
   const row = cell.parentElement ? [...cell.parentElement.children] : [];

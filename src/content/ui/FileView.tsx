@@ -22,6 +22,7 @@ import { MarkdownEditor } from './MarkdownEditor';
 import { threadActions } from './threadActions';
 import { ThreadView } from './ThreadView';
 import { useTrackedThreads } from './trackedThreads';
+import { WrittenCode } from './WrittenCode';
 import { getDraft } from '../drafts';
 import { markHidden } from './tokens';
 import { watchVisibility } from './visibility';
@@ -234,25 +235,31 @@ function FileViewImpl(p: FileViewProps) {
   const renderThread = useCallback(
     (thread: Thread, context: ThreadContext) => (
       <ErrorBoundary key={thread.id} fallback={() => <p class="note error">Could not display this conversation.</p>}>
-        <ThreadView
-          thread={thread}
-          anchor={context.anchor}
-          detached={context.detached}
-          draftScope={prKey}
-          language={language}
-          onUpload={upload}
-          onSearchPeople={searchPeople}
-          onDiscard={thread.pendingId ? () => p.onDiscardPending(thread.pendingId ?? '') : undefined}
-          me={p.me}
-          {...threadActions(thread, {
-            session: p.session,
-            route: p.route,
-            pr: p.pr,
-            me: p.me,
-            onCommitted: p.onCommitted,
-            onThreadUpdated: p.onThreadUpdated,
-          })}
-        />
+        <WrittenCode thread={thread} session={p.session} language={language}>
+          {(code, codeToggle) => (
+            <ThreadView
+              thread={thread}
+              anchor={context.anchor}
+              detached={context.detached}
+              code={code}
+              codeToggle={codeToggle}
+              draftScope={prKey}
+              language={language}
+              onUpload={upload}
+              onSearchPeople={searchPeople}
+              onDiscard={thread.pendingId ? () => p.onDiscardPending(thread.pendingId ?? '') : undefined}
+              me={p.me}
+              {...threadActions(thread, {
+                session: p.session,
+                route: p.route,
+                pr: p.pr,
+                me: p.me,
+                onCommitted: p.onCommitted,
+                onThreadUpdated: p.onThreadUpdated,
+              })}
+            />
+          )}
+        </WrittenCode>
       </ErrorBoundary>
     ),
     [language, upload, searchPeople, prKey, p.client, p.onThreadUpdated, p.onDiscardPending, p.onCommitted, p.me, p.route, p.pr, p.session],

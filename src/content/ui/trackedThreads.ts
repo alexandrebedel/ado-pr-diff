@@ -9,7 +9,35 @@ interface Tracked {
   moved: ReadonlyMap<string, Position>;
 }
 
+type Maps = { maps: Record<Side, Int32Array | null>; lines: TrackedLines } | null;
+
 const NOT_MOVED: ReadonlyMap<string, Position> = new Map();
+
+export function trackerFor(model: DiffModel, client: AdoClient): (thread: Thread) => Promise<Position> {
+  const shown: Record<Side, string[]> = { left: [], right: [] };
+  for (const line of model.lines) {
+    if (line.oldNo !== null) shown.left.push(line.text);
+    if (line.newNo !== null) shown.right.push(line.text);
+  }
+  const maps = new Map<string, Promise<Maps>>();
+  const mapsFor = (thread: Thread, commit: string) => {
+    const key = `${commit}:${thread.path}`;
+    let found = maps.get(key);
+    if (!found) {
+      found = client.fileAt(thread.path, commit).then(
+        (origin) => (origin ? { maps: { left: lineMap(origin, shown.left), right: lineMap(origin, shown.right) }, lines: { origin, shown } } : null),
+        () => null,
+      );
+      maps.set(key, found);
+    }
+    return found;
+  };
+  return async (thread) => {
+    const found = await mapsFor(thread, thread.origin ?? '');
+    const { side, line, startOffset, endLine, endOffset, outdated } = found ? trackThread(thread, found.maps, found.lines) : { ...thread, outdated: true };
+    return { side, line, startOffset, endLine, endOffset, outdated };
+  };
+}
 
 /**
  * Moves the threads written on another version of the file to the displayed lines. Until their old version
@@ -23,31 +51,8 @@ export function useTrackedThreads(threads: Thread[], model: DiffModel | null, cl
   useEffect(() => {
     if (!movingKey || !model) return;
     let alive = true;
-    const shown: Record<Side, string[]> = { left: [], right: [] };
-    for (const line of model.lines) {
-      if (line.oldNo !== null) shown.left.push(line.text);
-      if (line.newNo !== null) shown.right.push(line.text);
-    }
-    const maps = new Map<string, Promise<{ maps: Record<Side, Int32Array | null>; lines: TrackedLines } | null>>();
-    const mapsFor = (thread: Thread, commit: string) => {
-      const key = `${commit}:${thread.path}`;
-      let found = maps.get(key);
-      if (!found) {
-        found = client.fileAt(thread.path, commit).then(
-          (origin) => (origin ? { maps: { left: lineMap(origin, shown.left), right: lineMap(origin, shown.right) }, lines: { origin, shown } } : null),
-          () => null,
-        );
-        maps.set(key, found);
-      }
-      return found;
-    };
-    void Promise.all(
-      moving.map(async (thread): Promise<[string, Position]> => {
-        const found = await mapsFor(thread, thread.origin ?? '');
-        const { side, line, startOffset, endLine, endOffset, outdated } = found ? trackThread(thread, found.maps, found.lines) : { ...thread, outdated: true };
-        return [positionKey(thread), { side, line, startOffset, endLine, endOffset, outdated }];
-      }),
-    ).then((entries) => {
+    const track = trackerFor(model, client);
+    void Promise.all(moving.map(async (thread): Promise<[string, Position]> => [positionKey(thread), await track(thread)])).then((entries) => {
       if (alive) setTracked({ model, moved: new Map(entries) });
     });
     return () => {

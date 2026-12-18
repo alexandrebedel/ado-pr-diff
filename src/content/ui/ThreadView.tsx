@@ -79,7 +79,11 @@ export interface ThreadActions {
 
 export interface ThreadSource {
   file: { name: string; folder: string; onOpen(event: MouseEvent): void } | null;
-  code: ComponentChildren;
+}
+
+export interface CodeToggle {
+  label: string;
+  onToggle(): void;
 }
 
 interface ThreadViewProps extends ThreadActions {
@@ -87,6 +91,8 @@ interface ThreadViewProps extends ThreadActions {
   anchor: Anchor | null;
   detached?: boolean;
   source?: ThreadSource;
+  code?: ComponentChildren;
+  codeToggle?: CodeToggle;
   language: string | null;
   draftScope: string;
   onUpload(file: File): Promise<string>;
@@ -455,6 +461,11 @@ function PostedThread(props: ThreadViewProps) {
         </Menu>
         {place}
         <span class="thread-tools">
+          {props.codeToggle && (
+            <button class="ghost tool code-toggle" onClick={props.codeToggle.onToggle}>
+              {props.codeToggle.label}
+            </button>
+          )}
           <CopyLink link={props.link} />
           <Menu icon="tasklist" title="Create a work item from this conversation" buttonClass="ghost tool" align="right" layer>
             {(close) => (
@@ -472,7 +483,7 @@ function PostedThread(props: ThreadViewProps) {
           </Menu>
         </span>
       </header>
-      {source?.code}
+      {props.code}
       {thread.comments.map((comment) => (
         <CommentItem key={comment.id} {...props} comment={comment} />
       ))}
