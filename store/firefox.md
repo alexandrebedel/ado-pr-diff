@@ -27,22 +27,7 @@ The add-on ID is `ado-pr-diff@alexandrebedel` (in `build.mjs`). Keep it: changin
 | License | MIT |
 | Privacy policy | Tick it and paste [docs/privacy.md](../docs/privacy.md) |
 
-**Notes to reviewer**
-
-```text
-Build from source with Node.js 22 (the CI version):
-  npm ci
-  npm run package
-This writes release/ado-pr-diff-<version>-firefox.zip, built by esbuild from src/ (configuration in build.mjs). The zip has sorted entries and fixed timestamps, so it can be compared with the uploaded file. `npm run build:firefox` writes the same files, unzipped, to dist-firefox/.
-
-Bundled third-party libraries, from npm (versions in package-lock.json): preact, diff (jsdiff), highlight.js, markdown-it. File icons come from @primer/octicons and material-icon-theme, generated into src/content/ui/generated/icons.ts by scripts/generate-icons.mjs.
-
-The diff and highlighting worker is bundled into content.js as a string and started from a Blob URL (src/content/offload.ts). No remote code is loaded.
-
-Network: the extension only calls dev.azure.com, the page's own origin, with the user's existing session. No analytics, no other host.
-
-Testing: it needs an Azure DevOps account. Open any pull request on dev.azure.com and go to the Files tab. The "ADO view" button in the toolbar brings back the native view. The comment threads of the Overview tab are replaced too, with their own "ADO view" button next to the activity filter.
-```
+**Notes to reviewer**: paste [firefox-reviewers.txt](firefox-reviewers.txt), with the version in place of `<version>`. The release workflow sends the same file with each version, so keep it up to date.
 
 ## Images
 
@@ -55,4 +40,4 @@ After the submission, in **Edit Product Page**:
 
 ## New versions
 
-Bump `version` in `package.json`, then upload the new Firefox zip and source archive from the add-on's page (**Upload New Version**). Listed users get the update automatically once it's approved.
+The release workflow uploads each new version with its source code and the notes to reviewer, once its [setup](../docs/development.md#setting-up-the-stores) is done. By hand: upload the new Firefox zip and source archive from the add-on's page (**Upload New Version**). Listed users get the update automatically once it's approved.
