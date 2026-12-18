@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'p
 import type { AdoClient } from '../ado/api';
 import { routeKey } from '../ado/route';
 import type { Session } from '../ado/session';
+import { hidesLines } from '../model/diff';
 import { languageFor } from '../model/highlight';
 import { isImage } from '../model/images';
 import { basename, dirname } from '../model/tree';
@@ -24,6 +25,7 @@ import { ThreadView } from './ThreadView';
 import { useTrackedThreads } from './trackedThreads';
 import { WrittenCode } from './WrittenCode';
 import { getDraft } from '../drafts';
+import { holdScroll, type HoldTarget } from './shortcuts';
 import { markHidden } from './tokens';
 import { watchVisibility } from './visibility';
 
@@ -80,6 +82,28 @@ function noChanges(kind: ChangeKind, empty: boolean, hideWhitespace: boolean, in
   return 'No changes.';
 }
 
+function readingLine(section: HTMLElement, root: HTMLElement): { index: number; margin: number } | null {
+  const top = root.getBoundingClientRect().top;
+  if (section.getBoundingClientRect().top >= top) return null;
+  const below = section.querySelector('.fh')?.getBoundingClientRect().bottom ?? top;
+  for (const cell of section.querySelectorAll<HTMLElement>('td.code[data-i]')) {
+    const box = cell.getBoundingClientRect();
+    if (box.bottom > below) return { index: Number(cell.dataset.i), margin: box.top - top };
+  }
+  return null;
+}
+
+function lineNear(section: HTMLElement, index: number, margin: number): HoldTarget | null {
+  const exact = section.querySelector<HTMLElement>(`td.code[data-i="${index}"]`);
+  if (exact) return { element: exact, margin };
+  let before: HTMLElement | null = null;
+  for (const cell of section.querySelectorAll<HTMLElement>('td.code[data-i]')) {
+    if (Number(cell.dataset.i) > index) return { element: before ?? cell, margin };
+    before = cell;
+  }
+  return before ? { element: before, margin } : null;
+}
+
 export const FileView = memo(FileViewImpl);
 
 function FileViewImpl(p: FileViewProps) {
@@ -95,6 +119,7 @@ function FileViewImpl(p: FileViewProps) {
   const [retry, setRetry] = useState(0);
   const [status, setStatus] = useState<Status>({ loading: false, error: null, result: null });
   const [showThreads, setShowThreads] = useState(true);
+  const [full, setFull] = useState(false);
   const [copied, setCopied] = useState(false);
   const [released, setReleased] = useState(false);
   const restore = useRef<Restore | null>(null);
@@ -206,6 +231,7 @@ function FileViewImpl(p: FileViewProps) {
   const result = cached ?? status.result;
   const model = result && (result.kind === 'text' || result.kind === 'deferred') ? result.model : null;
   const threads = useTrackedThreads(p.threads, model, p.client);
+  const foldable = useMemo(() => result?.kind === 'text' && hidesLines(result.model.lines), [result]);
   const stat = model ? { added: model.added, deleted: model.deleted } : p.stat ?? null;
   const changed = (p.stat?.added ?? 0) + (p.stat?.deleted ?? 0);
   const estimate = Math.min(16000, (changed || 10) * 20 + 60);
@@ -348,6 +374,7 @@ function FileViewImpl(p: FileViewProps) {
               newTokens={result.newTokens}
               split={split}
               wrap={wrap}
+              full={full}
               threads={threads}
               showThreads={threadsShown}
               language={language}
@@ -381,6 +408,14 @@ function FileViewImpl(p: FileViewProps) {
     content
   );
 
+  const toggleFull = () => {
+    const section = ref.current;
+    const reading = section && root ? readingLine(section, root) : null;
+    setFull(!full);
+    setOpen(true);
+    if (section && root && reading) holdScroll(root, () => lineNear(section, reading.index, reading.margin));
+  };
+
   const fileUrl = `/${p.route.org}/${p.route.project}/_git/${p.route.repo}?path=${encodeURIComponent(p.file.path)}&version=GB${encodeURIComponent(p.pr.sourceBranch)}&_a=contents`;
 
   return (
@@ -389,6 +424,17 @@ function FileViewImpl(p: FileViewProps) {
         <button class="ghost" aria-label={open ? 'Collapse file' : 'Expand file'} aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name={open ? 'chevronDown' : 'chevronRight'} />
         </button>
+        {foldable && (
+          <button
+            class="ghost"
+            title={full ? 'Collapse expanded lines' : 'Expand all lines'}
+            aria-label={full ? 'Collapse expanded lines' : 'Expand all lines'}
+            aria-pressed={full}
+            onClick={toggleFull}
+          >
+            <Icon name={full ? 'fold' : 'unfold'} />
+          </button>
+        )}
         {stat && (
           <span class="stat" title={`${formatCount(stat.added)} additions, ${formatCount(stat.deleted)} deletions`}>
             {formatCount(stat.added + stat.deleted)}
