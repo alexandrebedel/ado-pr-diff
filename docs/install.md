@@ -1,8 +1,10 @@
 # Install
 
-Each [release](https://github.com/alexandrebedel/ado-pr-diff/releases) has a zip for Chrome, a zip for Firefox, and a `SHA256SUMS` file. You can also [build from source](#building-from-source).
+The simplest is the [Chrome Web Store](https://chromewebstore.google.com/detail/ado-pr-diff/knhkcfogdjmbjjahkhdmkkglpedfmkcc) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ado-pr-diff/) (Firefox 140 or later): updates then install on their own.
 
-## Chrome
+Each [release](https://github.com/alexandrebedel/ado-pr-diff/releases) also has a zip for Chrome, a zip for Firefox, and a `SHA256SUMS` file, installed as below. You can also [build from source](#building-from-source).
+
+## Chrome, from the zip
 
 1. Download `ado-pr-diff-<version>-chrome.zip` from the [latest release](https://github.com/alexandrebedel/ado-pr-diff/releases/latest).
 2. Unzip it somewhere you'll keep it: Chrome loads the extension from that folder.
@@ -12,14 +14,14 @@ Each [release](https://github.com/alexandrebedel/ado-pr-diff/releases) has a zip
 
 To update, unzip the new version over the old folder, then click the reload button on the extension's card in `chrome://extensions`.
 
-## Firefox (140 or later)
+## Firefox, from the zip (140 or later)
 
 1. Download `ado-pr-diff-<version>-firefox.zip` from the [latest release](https://github.com/alexandrebedel/ado-pr-diff/releases/latest).
 2. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick the zip.
 
 Firefox removes temporary add-ons when it closes. To keep it installed:
 
-- Regular Firefox only accepts add-ons signed by Mozilla. Upload the zip to [addons.mozilla.org](https://addons.mozilla.org/developers/) as an unlisted add-on to get it signed.
+- Regular Firefox only accepts add-ons signed by Mozilla: install it from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ado-pr-diff/) instead.
 - Firefox Developer Edition, Nightly and ESR accept unsigned add-ons once `xpinstall.signatures.required` is set to `false` in `about:config`.
 
 If the view doesn't show up, open `about:addons`, then **ADO PR Diff** → **Permissions**, and allow access to `dev.azure.com`.
@@ -49,5 +51,5 @@ To update, pull the latest code, build again, then reload the extension.
 
 ## Sharing it with your team
 
-- Prefer a signed release: the Chrome Web Store (as an unlisted item) or addons.mozilla.org. Your team gets signing and automatic updates.
-- Otherwise, point people to the [release page](https://github.com/alexandrebedel/ado-pr-diff/releases) so they get the zips with their hashes.
+- Point people to the [Chrome Web Store](https://chromewebstore.google.com/detail/ado-pr-diff/knhkcfogdjmbjjahkhdmkkglpedfmkcc) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ado-pr-diff/): they get the signed version and its updates.
+- If your organization only allows extensions it has reviewed, point it to the [release page](https://github.com/alexandrebedel/ado-pr-diff/releases): each zip comes with its hash.
