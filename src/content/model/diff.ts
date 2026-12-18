@@ -40,6 +40,7 @@ interface ArrayChange {
   value: unknown[];
 }
 
+export const CONTEXT_LINES = 3;
 const WHITESPACE = /\s+/g;
 const MAX_WORD_DIFF = 1000;
 const WORD_DIFF_OPTIONS = { maxEditLength: 300, timeout: 40 };
@@ -220,6 +221,10 @@ export function hunkHeader(lines: DiffLine[], start: number, end: number): strin
   return `@@ -${oldStart},${oldCount} +${newStart},${newCount} @@${context ? ` ${context}` : ''}`;
 }
 
+export function hidesLines(lines: DiffLine[]): boolean {
+  return layout(lines, CONTEXT_LINES, new Set(), new Map()).some((item) => item.type === 'hunk' && item.hidden > 0);
+}
+
 export function layout(
   lines: DiffLine[],
   context: number,
@@ -232,6 +237,10 @@ export function layout(
   for (let i = 0; i < n; i++) {
     if (lines[i].kind === 'ctx' && !pinned.has(i)) continue;
     changed = true;
+    if (context >= n) {
+      show.fill(1);
+      break;
+    }
     const to = Math.min(n - 1, i + context);
     for (let k = Math.max(0, i - context); k <= to; k++) show[k] = 1;
   }

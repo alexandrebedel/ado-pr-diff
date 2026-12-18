@@ -14,6 +14,7 @@ const OCTICONS = {
   skip: 'skip',
   issueDraft: 'issue-draft',
   unfold: 'unfold',
+  fold: 'fold',
   foldUp: 'fold-up',
   foldDown: 'fold-down',
   comment: 'comment',

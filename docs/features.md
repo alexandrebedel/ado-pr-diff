@@ -7,7 +7,7 @@
 - The whole pull request on one page: files stacked, sticky file headers, changed-line counts, and a **Viewed** checkbox synced with Azure DevOps that takes you to the next unviewed file.
 - Syntax highlighting on every file, added files included (C#, TypeScript, HTML, SCSS, SQL, JSON, YAML, PowerShell…).
 - Changed words highlighted inside the line.
-- Collapsed context with expand buttons.
+- Collapsed context with expand buttons. The unfold button in a file's header shows the whole file, unchanged lines included; click it again to go back to the changes.
 - Unified or split view, hide whitespace, wrap long lines.
 - Generated and lock files (`package-lock.json`, `*.Designer.cs`, `*.g.cs`, `*.min.js`, `generated/` folders…) are collapsed by default with a **Generated** badge. You can change this in the gear menu.
 - Invisible and bidirectional characters, including lone line endings and filler characters, are flagged in the diff and in paths, with a warning at the top of the file.

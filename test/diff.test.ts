@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeDiff, hunkHeader, layout, lineStats, splitLines, toSplitRows } from '../src/content/model/diff';
+import { computeDiff, hidesLines, hunkHeader, layout, lineStats, splitLines, toSplitRows } from '../src/content/model/diff';
 
 const numbered = (count: number, prefix = 'line') => Array.from({ length: count }, (_, i) => `${prefix} ${i + 1}`);
 
@@ -123,6 +123,30 @@ describe('layout', () => {
   it('returns no items when nothing changed', () => {
     const model = computeDiff(['a'], ['a']);
     expect(layout(model.lines, 3, new Set(), new Map())).toEqual([]);
+  });
+
+  it('shows every line of the file with unlimited context', () => {
+    const before = numbered(60);
+    const after = [...before];
+    after[29] = 'changed';
+    const model = computeDiff(before, after);
+    const items = layout(model.lines, Infinity, new Set(), new Map());
+    expect(items.filter((i) => i.type === 'line')).toHaveLength(model.lines.length);
+    expect(items.filter((i) => i.type === 'hunk')).toEqual([expect.objectContaining({ hidden: 0, header: expect.stringMatching(/^@@ -1,60 \+1,60 @@/) })]);
+  });
+});
+
+describe('hidesLines', () => {
+  it('tells whether the diff collapses unchanged lines', () => {
+    const before = numbered(40);
+    const long = [...before];
+    long[19] = 'changed';
+    expect(hidesLines(computeDiff(before, long).lines)).toBe(true);
+    const short = before.slice(0, 5);
+    const edited = [...short];
+    edited[2] = 'changed';
+    expect(hidesLines(computeDiff(short, edited).lines)).toBe(false);
+    expect(hidesLines(computeDiff(['a'], ['a']).lines)).toBe(false);
   });
 });
 
