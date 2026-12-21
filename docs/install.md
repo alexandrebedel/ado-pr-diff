@@ -24,7 +24,7 @@ Firefox removes temporary add-ons when it closes. To keep it installed:
 - Regular Firefox only accepts add-ons signed by Mozilla: install it from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ado-pr-diff/) instead.
 - Firefox Developer Edition, Nightly and ESR accept unsigned add-ons once `xpinstall.signatures.required` is set to `false` in `about:config`.
 
-If the view doesn't show up, open `about:addons`, then **ADO PR Diff** → **Permissions**, and allow access to `dev.azure.com`.
+If the view doesn't show up, open `about:addons`, then **ADO PR Diff** → **Permissions**, and allow access to `dev.azure.com` and `*.visualstudio.com`.
 
 ## Checking a download
 

@@ -9,7 +9,7 @@ The cache keeps file contents on disk so pull requests you open again load faste
 
 - Only file contents, keyed by their git object ID. An ID always points to the same content, so the cache can never serve an outdated version.
 - Pull requests, updates, comments and the "viewed" state are always read live.
-- Contents live in the extension's IndexedDB (in its service worker), apart from the `dev.azure.com` site storage.
+- Contents live in the extension's IndexedDB (in its service worker), apart from the site storage of Azure DevOps.
 - The cache is capped at 100 MB. The least recently used files go first.
 
 ## When it's cleaned

@@ -2,6 +2,8 @@
 
 [Reading the diff](#reading-the-diff) · [File tree](#file-tree) · [Comparing updates](#comparing-updates) · [Links to lines](#links-to-lines) · [Search](#search) · [Comments](#comments) · [Overview tab](#overview-tab) · [Reviews](#reviews) · [Build results](#build-results) · [Keyboard shortcuts](#keyboard-shortcuts)
 
+It works on pull requests at `dev.azure.com/<organization>/…` and at the older `<organization>.visualstudio.com/…` address, with the same features. Links it copies keep the address of the page.
+
 ## Reading the diff
 
 - The whole pull request on one page: files stacked, sticky file headers, changed-line counts, and a **Viewed** checkbox synced with Azure DevOps that takes you to the next unviewed file.
