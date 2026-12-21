@@ -11,7 +11,7 @@ The release workflow uploads each new version, once its [setup](../docs/developm
 **Description** (the summary comes from the manifest: *GitHub-style "Files changed" view for Azure DevOps pull requests.*)
 
 ```text
-ADO PR Diff replaces the Files tab of Azure DevOps pull requests with a GitHub-style "Files changed" view. Open a pull request on dev.azure.com, go to the Files tab, and review.
+ADO PR Diff replaces the Files tab of Azure DevOps pull requests with a GitHub-style "Files changed" view. Open a pull request on dev.azure.com (or your-organization.visualstudio.com), go to the Files tab, and review.
 
 • The whole PR on one page: every file stacked and syntax-highlighted, with changed words marked inside the line. Unified or split view, and any file expands to its full content.
 • A file tree that keeps up: filter by name or extension, hide viewed files. The "Viewed" checkbox stays in sync with Azure DevOps.
@@ -28,7 +28,7 @@ ADO PR Diff replaces the Files tab of Azure DevOps pull requests with a GitHub-s
 
 The "ADO view" button brings the native view back at any time.
 
-Privacy: everything runs in your browser with your Azure DevOps session. No token, no server, no analytics. Network calls only go to dev.azure.com.
+Privacy: everything runs in your browser with your Azure DevOps session. No token, no server, no analytics. Network calls only go to Azure DevOps (dev.azure.com or your-organization.visualstudio.com).
 
 Open source: https://github.com/alexandrebedel/ado-pr-diff
 
@@ -60,8 +60,8 @@ Shows Azure DevOps pull request changes in a GitHub-style "Files changed" view, 
 | Permission | Justification |
 |---|---|
 | `storage` | `Saves the user's display preferences (layout, filters, file tree), comment drafts and the comments of a review in progress, on the device.` |
-| `scripting` | `When the user opens a pull request on dev.azure.com, the background script injects the view into that tab. On other dev.azure.com pages, only the small loader declared in the manifest runs, to detect pull requests.` |
-| Host permission | `The extension runs on dev.azure.com pages to detect pull requests, and reads and writes pull request data (files, comments, votes, suggested changes the user commits) through the Azure DevOps REST API with the user's existing session. No other host is contacted.` |
+| `scripting` | `When the user opens a pull request on dev.azure.com or <organization>.visualstudio.com, the background script injects the view into that tab. On other Azure DevOps pages, only the small loader declared in the manifest runs, to detect pull requests.` |
+| Host permission | `The extension runs on Azure DevOps pages, dev.azure.com and the older <organization>.visualstudio.com addresses, to detect pull requests, and reads and writes pull request data (files, comments, votes, suggested changes the user commits) through the Azure DevOps REST API with the user's existing session. No other host is contacted.` |
 
 **Remote code**: No, I am not using remote code. (The web workers run code from the package itself.)
 

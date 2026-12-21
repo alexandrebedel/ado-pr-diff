@@ -44,9 +44,9 @@ The release zips, building from source and sharing with a team are covered in th
 
 ## Privacy
 
-Everything runs in your browser with your Azure DevOps session: no token, no server, no external resources. Network calls only go to `dev.azure.com`, the page's own origin.
+Everything runs in your browser with your Azure DevOps session: no token, no server, no external resources. Network calls only go to the page's own origin: `dev.azure.com`, or the older `<organization>.visualstudio.com` address.
 
-The extension asks for `storage` (preferences, drafts and the review in progress), plus `scripting` and access to `dev.azure.com` to inject the view only when a pull request is open. Details in the [privacy policy](docs/privacy.md).
+The extension asks for `storage` (preferences, drafts and the review in progress), plus `scripting` and access to `dev.azure.com` and `*.visualstudio.com` to inject the view only when a pull request is open. Details in the [privacy policy](docs/privacy.md).
 
 ## Documentation
 

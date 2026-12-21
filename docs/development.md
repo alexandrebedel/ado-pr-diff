@@ -108,7 +108,7 @@ Then do a dry run on `master`: the last step of each store's job says "the crede
 
 ## Reloading during development
 
-A development build can reload itself. After each build, run this in the console of a `dev.azure.com` page, then reload the page:
+A development build can reload itself. After each build, run this in the console of an Azure DevOps page, then reload the page:
 
 ```js
 window.postMessage({ type: 'ado-pr-diff:reload' }, '*')
@@ -118,7 +118,7 @@ window.postMessage({ type: 'ado-pr-diff:reload' }, '*')
 
 | Path | Role |
 |---|---|
-| `src/loader.ts` | The only script on every `dev.azure.com` page (2.1 KB). It watches the URL and, on a pull request, hides the native view and asks for the view to be injected. |
+| `src/loader.ts` | The only script on every Azure DevOps page, `dev.azure.com` or `*.visualstudio.com` (2.1 KB). It watches the URL and, on a pull request, hides the native view and asks for the view to be injected. |
 | `src/background.ts` | Service worker (background script on Firefox). Injects `content.js` into the tab when the loader asks, and serves the file cache. |
 | `src/cache/` | File cache: cleanup rules (tested) and IndexedDB storage. |
 | `src/content/index.tsx` | Detects the tab (single-page navigation). On Files, mounts the view in a shadow DOM, in place of the native tree and diff. On Overview, adds one shadow DOM per native comment card and hides the card's own content once its thread is rendered. |

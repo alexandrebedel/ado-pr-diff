@@ -1,6 +1,8 @@
 export type ChangeKind = 'add' | 'edit' | 'delete' | 'rename';
 
 export interface PrRoute {
+  origin: string;
+  base: string;
   org: string;
   project: string;
   repo: string;

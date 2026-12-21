@@ -1,13 +1,12 @@
 import { isCacheMessage, parseCacheRequest } from './cache/protocol';
 import { handleCache, maintainOnStartup } from './cache/store';
-
-const ORIGIN = 'https://dev.azure.com';
+import { isAzureOrigin } from './content/ado/hosts';
 
 function fromAzure(sender: chrome.runtime.MessageSender): boolean {
   if (sender.id !== chrome.runtime.id) return false;
-  if (sender.origin) return sender.origin === ORIGIN;
+  if (sender.origin) return isAzureOrigin(sender.origin);
   try {
-    return !!sender.url && new URL(sender.url).origin === ORIGIN;
+    return !!sender.url && isAzureOrigin(new URL(sender.url).origin);
   } catch {
     return false;
   }

@@ -1,8 +1,10 @@
 import { parseComparison, parseLineSpan } from '../model/links';
 import type { PrRoute } from '../model/types';
+import { legacyOrg } from './hosts';
 
 const DISCUSSION = /^\d{1,10}$/;
 const PR_PATH = /^\/([^/]+)\/([^/]+)\/_git\/([^/]+)\/pullrequest\/(\d+)\/?$/i;
+const LEGACY_PR_PATH = /^(?:\/DefaultCollection)?\/([^/]+)\/_git\/([^/]+)\/pullrequest\/(\d+)\/?$/i;
 
 export function parsePrRoute(href: string): PrRoute | null {
   let url: URL;
@@ -11,14 +13,17 @@ export function parsePrRoute(href: string): PrRoute | null {
   } catch {
     return null;
   }
-  if (url.hostname !== 'dev.azure.com') return null;
-  const match = PR_PATH.exec(url.pathname);
+  const legacy = legacyOrg(url.hostname);
+  const match = legacy ? LEGACY_PR_PATH.exec(url.pathname) : url.hostname === 'dev.azure.com' ? PR_PATH.exec(url.pathname) : null;
   if (!match) return null;
+  const [org, project, repo, id] = legacy ? [legacy, ...match.slice(1)] : match.slice(1);
   return {
-    org: match[1],
-    project: match[2],
-    repo: match[3],
-    prId: Number(match[4]),
+    origin: url.origin,
+    base: legacy ? '' : `/${org}`,
+    org,
+    project,
+    repo,
+    prId: Number(id),
     tab: (url.searchParams.get('_a') ?? 'overview').toLowerCase(),
     path: url.searchParams.get('path'),
     comparison: parseComparison(url.searchParams.get('iteration'), url.searchParams.get('base')),

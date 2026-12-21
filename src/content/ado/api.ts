@@ -21,6 +21,7 @@ import { diskCache } from '../cache';
 import { imageSize } from '../model/images';
 import { creatableTypes, type RawWorkItemType, type RawWorkItemTypeCategory, type WorkItemType } from '../model/workItems';
 import { limiter } from '../util';
+import { isAzureOrigin, orgBase } from './hosts';
 import { routeKey } from './route';
 import { unzip } from './zip';
 
@@ -177,7 +178,6 @@ const MARKER_SIZE = 64;
 const OBJECT_ID = /^[0-9a-f]{40}$/i;
 const NULL_OBJECT_ID = '0'.repeat(40);
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const AVATAR_ORIGIN = 'https://dev.azure.com';
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -355,7 +355,7 @@ function avatarOf(identity?: RawIdentity): string | null {
   const url = identity?._links?.avatar?.href ?? identity?.imageUrl;
   if (typeof url !== 'string') return null;
   try {
-    return new URL(url).origin === AVATAR_ORIGIN ? url : null;
+    return isAzureOrigin(new URL(url).origin) ? url : null;
   } catch {
     return null;
   }
@@ -444,9 +444,10 @@ export function namesFromPicker(raw: PickerResult, wanted: ReadonlySet<string>):
 
 export async function pullRequestState(key: string): Promise<'active' | 'closed' | 'unknown'> {
   const [org, project, repo, id] = key.split('/');
-  if (!org || !project || !repo || !id) return 'unknown';
+  const base = org ? orgBase(org, location.hostname) : null;
+  if (base === null || !project || !repo || !id) return 'unknown';
   try {
-    const raw = await json<{ status?: string | number }>(`/${org}/${project}/_apis/git/repositories/${repo}/pullRequests/${id}?api-version=7.1`);
+    const raw = await json<{ status?: string | number }>(`${base}/${project}/_apis/git/repositories/${repo}/pullRequests/${id}?api-version=7.1`);
     return isActive(raw.status) ? 'active' : 'closed';
   } catch (error) {
     return error instanceof AdoError && error.status === 404 ? 'closed' : 'unknown';
@@ -470,7 +471,7 @@ export class AdoClient {
   private background = false;
 
   constructor(readonly route: PrRoute) {
-    this.git = `/${route.org}/${route.project}/_apis/git/repositories/${route.repo}`;
+    this.git = `${route.base}/${route.project}/_apis/git/repositories/${route.repo}`;
     this.pr = `${this.git}/pullRequests/${route.prId}`;
     this.key = routeKey(route);
   }
@@ -524,7 +525,7 @@ export class AdoClient {
     const cached = this.people.get(key);
     if (cached) return cached;
     const request = json<{ results?: Array<{ identities?: RawPerson[] }> }>(
-      `/${this.route.org}/_apis/IdentityPicker/Identities?api-version=5.0-preview.1`,
+      `${this.route.base}/_apis/IdentityPicker/Identities?api-version=5.0-preview.1`,
       {
         method: 'POST',
         body: JSON.stringify({
@@ -556,7 +557,7 @@ export class AdoClient {
     const missing = wanted.filter((id) => !this.identities.has(id)).slice(0, Math.max(0, MAX_IDENTITIES - this.identities.size));
     for (let start = 0; start < missing.length; start += IDENTITY_BATCH) {
       const chunk = missing.slice(start, start + IDENTITY_BATCH);
-      const request = json<PickerResult>(`/${this.route.org}/_apis/IdentityPicker/Identities?api-version=5.0-preview.1`, {
+      const request = json<PickerResult>(`${this.route.base}/_apis/IdentityPicker/Identities?api-version=5.0-preview.1`, {
         method: 'POST',
         body: JSON.stringify({
           query: chunk.join(';'),
@@ -585,7 +586,7 @@ export class AdoClient {
   }
 
   async currentUser(): Promise<string | null> {
-    const raw = await json<{ authenticatedUser?: { id?: string } }>(`/${this.route.org}/_apis/connectionData`);
+    const raw = await json<{ authenticatedUser?: { id?: string } }>(`${this.route.base}/_apis/connectionData`);
     return raw.authenticatedUser?.id ?? null;
   }
 
@@ -831,7 +832,7 @@ export class AdoClient {
   }
 
   async buildReport(repoId: string): Promise<BuildReport> {
-    const project = `/${this.route.org}/${this.route.project}`;
+    const project = `${this.route.base}/${this.route.project}`;
     const branch = encodeURIComponent(`refs/pull/${this.route.prId}/merge`);
     const raw = await json<{ value?: RawBuild[] }>(
       `${project}/_apis/build/builds?branchName=${branch}&repositoryId=${encodeURIComponent(repoId)}&repositoryType=TfsGit&queryOrder=queueTimeDescending&$top=20&api-version=7.1`,
@@ -976,7 +977,7 @@ export class AdoClient {
 
   workItemTypes(): Promise<WorkItemType[]> {
     if (!this.types) {
-      const wit = `/${this.route.org}/${this.route.project}/_apis/wit`;
+      const wit = `${this.route.base}/${this.route.project}/_apis/wit`;
       const loading = Promise.all([
         json<{ value: RawWorkItemType[] }>(`${wit}/workitemtypes?api-version=7.1`),
         json<{ value: RawWorkItemTypeCategory[] }>(`${wit}/workitemtypecategories?api-version=7.1`),
@@ -995,7 +996,7 @@ export class AdoClient {
       dataProviderContext: { properties: { repositoryId: pr.repoId, pullRequestId: pr.id, ...extra } },
     };
     const raw = await json<{ dataProviders?: Record<string, { visit?: { viewedState?: string | null } } | null> }>(
-      `/${this.route.org}/_apis/Contribution/HierarchyQuery/project/${pr.projectId}`,
+      `${this.route.base}/_apis/Contribution/HierarchyQuery/project/${pr.projectId}`,
       { method: 'POST', body: JSON.stringify(body) },
       CONTRIBUTION_ACCEPT,
     );
