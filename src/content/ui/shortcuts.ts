@@ -15,9 +15,12 @@ let currentLine: HTMLElement | null = null;
 export function markLine(row: HTMLElement | null) {
   if (currentLine !== row) currentLine?.classList.remove(CURRENT_LINE);
   currentLine = row;
-  if (!row) return;
-  row.classList.add(CURRENT_LINE);
-  row.dispatchEvent(new Event(LINE_EVENT, { bubbles: true }));
+  row?.classList.add(CURRENT_LINE);
+}
+
+export function commentOnLine(pane: HTMLElement): boolean {
+  if (!startsOnScreen(pane, currentLine)) return false;
+  return !currentLine.dispatchEvent(new Event(LINE_EVENT, { bubbles: true, cancelable: true }));
 }
 const UNRESOLVED = '.thread[data-status="active"], .thread[data-status="pending"], .thread[data-status="unknown"]';
 const CHANGED = 'td.code.add, td.code.del';

@@ -5,6 +5,7 @@ import { encodeMentions, mentionNames } from '../model/mentions';
 import type { Anchor } from '../model/selection';
 import type { Person } from '../model/types';
 import { errorMessage } from '../util';
+import { runningUploads, trackUpload, type Swap } from '../uploads';
 import { PeopleContext } from './context';
 import { Icon, type IconName } from './icons';
 import { Markdown } from './Markdown';
@@ -178,9 +179,22 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
 
   const replaceToken = (token: string, replacement: string) => {
     const element = area.current;
-    if (element?.value.includes(token)) replaceValue(element, element.value, element.value.replace(token, replacement));
-    else setText((value) => value.replace(token, replacement));
+    if (element?.value.includes(token)) replaceValue(element, element.value, element.value.replace(token, () => replacement));
+    else setText((value) => value.replace(token, () => replacement));
   };
+
+  const follow = (done: Promise<Swap>) => {
+    setUploads((count) => count + 1);
+    void done.then(({ from, to, failure }) => {
+      replaceToken(from, to);
+      if (failure) setError(failure);
+      setUploads((count) => count - 1);
+    });
+  };
+
+  useEffect(() => {
+    if (p.draftKey) runningUploads(p.draftKey).forEach(follow);
+  }, []);
 
   const cancel = () => {
     if (!p.onCancel) return;
@@ -195,22 +209,21 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
   };
 
   const uploadAll = async (files: File[]) => {
-    if (!p.onUpload) return;
+    const upload = p.onUpload;
+    if (!upload) return;
     setError(null);
     setTab('write');
     for (const file of files) {
       const token = `![Uploading ${file.name}…]()`;
       insertToken(token);
-      setUploads((count) => count + 1);
-      try {
-        const url = await p.onUpload(file);
-        replaceToken(token, file.type.startsWith('image/') ? `![${file.name}](${url})` : `[${file.name}](${url})`);
-      } catch (e) {
-        replaceToken(`${token}\n`, '');
-        setError(errorMessage(e));
-      } finally {
-        setUploads((count) => count - 1);
-      }
+      const done = Promise.resolve()
+        .then(() => upload(file))
+        .then(
+          (url) => ({ from: token, to: file.type.startsWith('image/') ? `![${file.name}](${url})` : `[${file.name}](${url})` }),
+          (e) => ({ from: `${token}\n`, to: '', failure: errorMessage(e) }),
+        );
+      follow(p.draftKey ? trackUpload(p.draftKey, done) : done);
+      await done;
     }
   };
 

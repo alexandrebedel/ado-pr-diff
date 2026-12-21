@@ -70,12 +70,17 @@ interface PendingRowProps {
   onOpen(): void;
   onEdit(content: string, mentions: Record<string, string>): void;
   onRemove(): void;
+  onSettle(): void;
   onUpload(file: File): Promise<string>;
   onSearchPeople(query: string): Promise<Person[]>;
 }
 
-function PendingRow({ item, draftKey, elsewhere, busy, onOpen, onEdit, onRemove, onUpload, onSearchPeople }: PendingRowProps) {
+function PendingRow({ item, draftKey, elsewhere, busy, onOpen, onEdit, onRemove, onSettle, onUpload, onSearchPeople }: PendingRowProps) {
   const [editing, setEditing] = useState(() => !!getDraft(draftKey));
+  const close = () => {
+    setEditing(false);
+    onSettle();
+  };
   const names = useMentionNames(item.mentions);
   const text = useMemo(() => excerpt(item.content, names), [item.content, names]);
   const initial = useMemo(() => decodeMentions(item.content, names), [item.content, names]);
@@ -106,6 +111,7 @@ function PendingRow({ item, draftKey, elsewhere, busy, onOpen, onEdit, onRemove,
           onClick={(event) => {
             if (!event.isTrusted) return;
             deleteDraft(draftKey);
+            onSettle();
             onRemove();
           }}
         >
@@ -126,9 +132,9 @@ function PendingRow({ item, draftKey, elsewhere, busy, onOpen, onEdit, onRemove,
           onSearchPeople={onSearchPeople}
           onSubmit={async (content, mentions) => {
             onEdit(content, mentions);
-            setEditing(false);
+            close();
           }}
-          onCancel={() => setEditing(false)}
+          onCancel={close}
         />
       ) : (
         <button class="pending-text" title="Go to this comment" onClick={onOpen}>
@@ -145,12 +151,14 @@ function PendingRow({ item, draftKey, elsewhere, busy, onOpen, onEdit, onRemove,
 export function ReviewPanel(p: ReviewPanelProps) {
   const summaryKey = `${p.prKey}|review:summary`;
   const voteKey = `${p.prKey}|review:vote`;
+  const editKey = (id: string) => `${p.prKey}|pending:${id}`;
   const [summary, setSummary] = useState({ content: '', uploading: false });
   const [editor, setEditor] = useState(0);
   const [vote, setVote] = useState<Vote | null>(() => storedVote(getDraft(voteKey)?.text));
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unsaved, setUnsaved] = useState(0);
   const count = p.pending.length;
   const voting = vote !== null && !p.closed;
   const empty = count === 0 && !summary.content && !voting;
@@ -163,6 +171,13 @@ export function ReviewPanel(p: ReviewPanelProps) {
   };
 
   const submit = async () => {
+    const edited = p.pending.filter((item) => getDraft(editKey(item.id))).length;
+    setUnsaved(edited);
+    if (edited > 0) {
+      setStatus(null);
+      setError(null);
+      return;
+    }
     setBusy(true);
     setError(null);
     setStatus(null);
@@ -236,12 +251,13 @@ export function ReviewPanel(p: ReviewPanelProps) {
             <PendingRow
               key={item.id}
               item={item}
-              draftKey={`${p.prKey}|pending:${item.id}`}
+              draftKey={editKey(item.id)}
               elsewhere={shown(item) ? null : rangeLabel({ from: item.comparison.base + 1, to: item.comparison.target }, p.lastUpdate)}
               busy={busy}
               onOpen={() => p.onOpen(item)}
               onEdit={(content, mentions) => p.onEdit(item.id, content, mentions)}
               onRemove={() => p.onRemove(item.id)}
+              onSettle={() => setUnsaved(0)}
               onUpload={p.onUpload}
               onSearchPeople={p.onSearchPeople}
             />
@@ -266,6 +282,11 @@ export function ReviewPanel(p: ReviewPanelProps) {
         {status && (
           <p class="muted" role="status">
             {status}
+          </p>
+        )}
+        {unsaved > 0 && (
+          <p class="error" role="alert">
+            {unsaved > 1 ? `${unsaved} pending comments have unsaved changes. Save or cancel them, then submit.` : 'A pending comment has unsaved changes. Save or cancel it, then submit.'}
           </p>
         )}
         {error && (

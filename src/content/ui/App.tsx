@@ -42,6 +42,7 @@ import { FileView } from './FileView';
 import { FindBar } from './FindBar';
 import { Icon } from './icons';
 import {
+  commentOnLine,
   currentSection,
   fileSections,
   holdScroll,
@@ -119,6 +120,7 @@ interface Notice {
   kind: 'info' | 'error';
   text: string;
   action?: { label: string; run(): void };
+  comparison?: Comparison;
 }
 const FIRST_FILES = 12;
 const FILE_STEP = 12;
@@ -302,6 +304,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
 
   const loadThreads = useCallback(
     (at: Comparison, alive: () => boolean) => {
+      if (!alive()) return;
       setThreadsState('loading');
       session.threads(at).then(
         (list) => {
@@ -315,6 +318,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
           setNotice({
             kind: 'error',
             text: `Could not load comments: ${errorMessage(e)}`,
+            comparison: at,
             action: {
               label: 'Retry',
               run: () => {
@@ -336,6 +340,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     setStats(new Map());
     setThreads([]);
     setError(null);
+    setNotice((current) => (current?.comparison ? null : current));
     Promise.all([session.changes(comparison), session.viewed(pr).catch(() => new Set<string>())])
       .then(([list, seen]) => {
         if (!alive) return;
@@ -897,6 +902,9 @@ export function App({ route, session, theme, onExit }: AppProps) {
       if (row) moveTo(row, MARGIN);
       else if (section) moveTo(section, 0);
       markLine(row);
+      if (row && target instanceof HTMLElement && target !== document.body) target.blur();
+    } else if (key === 'Enter') {
+      if ((target === document.body || target === document.documentElement) && commentOnLine(pane)) event.preventDefault();
     } else if (key === 'u') {
       markLine(null);
       nextUnresolvedConversation();
