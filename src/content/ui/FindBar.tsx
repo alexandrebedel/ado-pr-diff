@@ -48,10 +48,10 @@ export function FindBar(p: FindBarProps) {
           {summary(p)}
         </span>
         <button class="ghost" aria-label="Previous result" title="Previous result (Shift+Enter)" disabled={p.count === 0} onClick={p.onPrevious}>
-          ↑
+          <Icon name="chevronUp" />
         </button>
         <button class="ghost" aria-label="Next result" title="Next result (Enter)" disabled={p.count === 0} onClick={p.onNext}>
-          ↓
+          <Icon name="chevronDown" />
         </button>
         <button class="ghost" aria-label="Close search" title="Close (Escape)" onClick={p.onClose}>
           <Icon name="x" />

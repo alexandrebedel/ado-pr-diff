@@ -11,11 +11,14 @@ interface MenuProps {
   align?: 'left' | 'right';
   wide?: boolean;
   buttonClass?: string;
+  popoverClass?: string;
+  ariaLabel?: string;
+  disabled?: boolean;
   layer?: boolean;
   children: ComponentChildren | ((close: () => void) => ComponentChildren);
 }
 
-export function Menu({ label, icon, title, active, align = 'left', wide, buttonClass, layer, children }: MenuProps) {
+export function Menu({ label, icon, title, active, align = 'left', wide, buttonClass, popoverClass, ariaLabel, disabled, layer, children }: MenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -84,14 +87,27 @@ export function Menu({ label, icon, title, active, align = 'left', wide, buttonC
 
   return (
     <div class="menu" ref={ref}>
-      <button ref={button} class={buttonClass ?? `btn${icon && !label ? ' icon' : ''}`} title={title} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button
+        ref={button}
+        class={buttonClass ?? `btn${icon && !label ? ' icon' : ''}`}
+        title={title}
+        aria-label={ariaLabel}
+        aria-haspopup="true"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+      >
         {icon && <Icon name={icon} />}
         {label}
         {active && <span class="dot" aria-label="active" />}
         <span class="caret" />
       </button>
       {open && (
-        <div ref={popover} class={`popover ${align}${wide ? ' wide' : ''}${layer ? ' layer' : ''}`} popover={layer ? 'manual' : undefined}>
+        <div
+          ref={popover}
+          class={`popover ${align}${wide ? ' wide' : ''}${layer ? ' layer' : ''}${popoverClass ? ` ${popoverClass}` : ''}`}
+          popover={layer ? 'manual' : undefined}
+        >
           {typeof children === 'function' ? children(() => setOpen(false)) : children}
         </div>
       )}

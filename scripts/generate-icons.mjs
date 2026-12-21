@@ -42,6 +42,16 @@ const OCTICONS = {
   thumbsup: 'thumbsup',
   pencil: 'pencil',
   trash: 'trash',
+  chevronUp: 'chevron-up',
+  diffAdded: 'diff-added',
+  diffModified: 'diff-modified',
+  diffRenamed: 'diff-renamed',
+  diffRemoved: 'diff-removed',
+  commentDiscussion: 'comment-discussion',
+  alert: 'alert',
+  alertFill: 'alert-fill',
+  xCircleFill: 'x-circle-fill',
+  info: 'info',
 };
 
 const EXTENSIONS = `cs csx csproj sln slnx props targets config resx xml xaml xsd xsl json jsonc json5 ts tsx mts cts d.ts js jsx mjs cjs
