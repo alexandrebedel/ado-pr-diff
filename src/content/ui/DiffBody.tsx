@@ -25,6 +25,7 @@ import { clearSelection, pickText, trimTrailingSpace } from './codeSelection';
 import { ScrollRoot } from './context';
 import { Icon } from './icons';
 import { MarkdownEditor } from './MarkdownEditor';
+import { LINE_EVENT } from './shortcuts';
 import { renderTokens, type Layer } from './tokens';
 
 export const SIGN = { add: '+', del: '-', ctx: ' ' } as const;
@@ -682,6 +683,29 @@ function DiffBodyImpl(p: DiffBodyProps) {
     button.classList.add('on');
     hovered.current = target;
   };
+
+  const commentOn = (cell: HTMLElement) => {
+    const index = Number(cell.dataset.i);
+    const line = p.model.lines[index];
+    if (!line) return false;
+    openComposer(index, cell.dataset.side === 'left' || cell.dataset.side === 'right' ? cell.dataset.side : line.kind === 'del' ? 'left' : 'right');
+    return true;
+  };
+  const commentOnCell = useRef(commentOn);
+  commentOnCell.current = commentOn;
+
+  useEffect(() => {
+    const element = body.current;
+    if (!element) return;
+    const onLine = (event: Event) => {
+      const row = event.target instanceof HTMLElement ? event.target : null;
+      const cells = row?.querySelectorAll<HTMLElement>(':scope > td.code[data-i]');
+      const cell = cells?.[cells.length - 1];
+      if (cell && commentOnCell.current(cell)) event.preventDefault();
+    };
+    element.addEventListener(LINE_EVENT, onLine);
+    return () => element.removeEventListener(LINE_EVENT, onLine);
+  }, []);
 
   const codeCells = () => [...(table.current?.querySelectorAll<HTMLElement>('td.code[data-i]') ?? [])];
 

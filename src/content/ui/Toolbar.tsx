@@ -1,7 +1,10 @@
-import type { Comparison, Iteration, PullRequest, Vote } from '../model/types';
+import type { Conversations } from '../model/threads';
+import type { Comparison, Iteration, PendingComment, Person, PullRequest, Thread, Vote } from '../model/types';
+import type { Reviewed } from '../reviewed';
 import type { Settings } from '../settings';
 import { CachePanel } from './CachePanel';
 import type { BuildState } from './App';
+import { ConversationsMenu } from './ConversationsMenu';
 import { ReviewPanel } from './ReviewPanel';
 import { Blocks, formatCount } from './Diffstat';
 import { Icon } from './icons';
@@ -18,17 +21,28 @@ interface ToolbarProps {
   iterations: Iteration[];
   comparison: Comparison | null;
   onComparison(comparison: Comparison): void;
+  reviewed: Reviewed | null;
   settings: Settings;
   onSettings(patch: Partial<Settings>): void;
   prKey: string;
   extensions: ExtensionCount[];
   viewedCount: number;
   commentedCount: number;
-  fileCount: number;
+  fileCount: number | null;
+  conversations: Conversations;
+  threadsState: 'loading' | 'ready' | 'failed';
+  onOpenThread(thread: Thread): void;
   added: number;
   deleted: number;
   partial: boolean;
-  pendingCount: number;
+  pending: PendingComment[];
+  vote: number;
+  onOpenPending(item: PendingComment): void;
+  onEditPending(id: string, content: string, mentions: Record<string, string>): void;
+  onDiscardPending(id: string): void;
+  onUpload(file: File): Promise<string>;
+  onSearchPeople(query: string): Promise<Person[]>;
+  onReviewed(): void;
   onFind(): void;
   onShortcuts(): void;
   build: BuildState | null;
@@ -42,6 +56,9 @@ interface ToolbarProps {
 
 export function Toolbar(p: ToolbarProps) {
   const hidden = new Set(p.settings.hiddenExtensions);
+  const filtering = hidden.size > 0 || p.settings.hideViewed || p.settings.commentedOnly;
+  const pendingCount = p.pending.length;
+  const lastUpdate = p.iterations[p.iterations.length - 1]?.id ?? 1;
 
   const toggleExtension = (extension: string) => {
     const next = new Set(hidden);
@@ -60,8 +77,19 @@ export function Toolbar(p: ToolbarProps) {
       >
         <Icon name="sidebar" />
       </button>
-      <UpdatesMenu iterations={p.iterations} comparison={p.comparison} onComparison={p.onComparison} />
-      <Menu label="File filter" active={hidden.size > 0 || p.settings.hideViewed || p.settings.commentedOnly}>
+      <UpdatesMenu iterations={p.iterations} comparison={p.comparison} reviewed={p.reviewed} onComparison={p.onComparison} />
+      <Menu
+        label={
+          <>
+            <Icon name="filter" class="narrow-3" />
+            <span class="wide-3">File filter</span>
+          </>
+        }
+        ariaLabel={filtering ? 'File filter, active' : 'File filter'}
+        title="Filter the files"
+        buttonClass="btn folds"
+        active={filtering}
+      >
         <p class="menu-title">File extensions</p>
         {p.extensions.map(({ extension, count, viewed }) => (
           <label class="menu-item" key={extension}>
@@ -90,12 +118,13 @@ export function Toolbar(p: ToolbarProps) {
           <span class="menu-count">{p.commentedCount}</span>
         </label>
       </Menu>
-      <Menu label="Conversations" active={!p.settings.showComments}>
-        <label class="menu-item">
-          <input type="checkbox" checked={p.settings.showComments} onChange={(e) => p.onSettings({ showComments: e.currentTarget.checked })} />
-          Show comments
-        </label>
-      </Menu>
+      <ConversationsMenu
+        conversations={p.conversations}
+        state={p.threadsState}
+        showComments={p.settings.showComments}
+        onShowComments={(showComments) => p.onSettings({ showComments })}
+        onOpen={p.onOpenThread}
+      />
       <Menu icon="gear" title="Diff view settings" wide>
         <p class="menu-title">Layout</p>
         <label class="menu-item">
@@ -149,40 +178,78 @@ export function Toolbar(p: ToolbarProps) {
         {p.settings.cache && <CachePanel prKey={p.prKey} days={p.settings.cacheDays} onDays={(cacheDays) => p.onSettings({ cacheDays })} />}
       </Menu>
       <div class="spacer" />
-      <span class="viewed-count">
-        <b>{formatCount(p.viewedCount)}</b> / {formatCount(p.fileCount)} files viewed
-      </span>
-      <span
-        class="diffstat"
-        title={`${p.partial ? 'At least ' : ''}${formatCount(p.added)} additions, ${formatCount(p.deleted)} deletions${p.partial ? ' (only the first files are counted)' : ''}`}
-      >
-        {p.partial && <span class="partial">≥</span>}
-        <span class="a">+{formatCount(p.added)}</span>
-        <span class="d">−{formatCount(p.deleted)}</span>
-        <Blocks added={p.added} deleted={p.deleted} />
-      </span>
+      {p.fileCount !== null && (
+        <>
+          <span class="viewed-count" title={`${formatCount(p.viewedCount)} of ${formatCount(p.fileCount)} files viewed`}>
+            <b>{formatCount(p.viewedCount)}</b> / {formatCount(p.fileCount)}
+            <span class="wide-2"> files viewed</span>
+          </span>
+          <span
+            class="diffstat"
+            title={`${p.partial ? 'At least ' : ''}${formatCount(p.added)} additions, ${formatCount(p.deleted)} deletions${p.partial ? ' (only the first files are counted)' : ''}`}
+          >
+            {p.partial && <span class="partial">≥</span>}
+            <span class="a">+{formatCount(p.added)}</span>
+            <span class="d">−{formatCount(p.deleted)}</span>
+            <Blocks added={p.added} deleted={p.deleted} />
+          </span>
+        </>
+      )}
       {p.build && (
-        <a class={`btn build-chip ${p.build.state}`} href={p.build.url} target="_blank" rel="noreferrer" title={p.build.title}>
+        <a class={`btn build-chip ${p.build.state}`} href={p.build.url} target="_blank" rel="noreferrer" title={p.build.title} aria-label={`${p.build.label}, opens the build results`}>
           <span class="build-dot" aria-hidden="true" />
-          {p.build.label}
+          <span class="wide-1">{p.build.label}</span>
+          <span class="narrow-1">{p.build.short}</span>
+          <Icon name="linkExternal" size={12} class="wide-1" />
         </a>
       )}
       <button class="btn" title="Find in this pull request (Ctrl+F, twice for the browser search)" aria-label="Find in this pull request" onClick={p.onFind}>
         <Icon name="search" />
       </button>
-      <Menu label={p.pendingCount ? `Review changes (${p.pendingCount})` : 'Review changes'} active={p.pendingCount > 0} align="right" wide>
-        <ReviewPanel
-          count={p.pendingCount}
-          closed={p.closed}
-          onPostComments={p.onPostReviewComments}
-          onPostSummary={p.onPostSummary}
-          onVote={p.onVote}
-          onDiscard={p.onDiscardReview}
-        />
+      <span class="segmented view-switch" role="group" aria-label="View">
+        <button class="on" aria-pressed="true" title="GitHub-style diff, the view shown now">
+          GitHub
+        </button>
+        <button aria-pressed="false" title="Back to the Azure DevOps view" onClick={p.onExit}>
+          ADO
+        </button>
+      </span>
+      <Menu
+        label={
+          <>
+            Review changes
+            {pendingCount > 0 && <span class="counter">{pendingCount}</span>}
+          </>
+        }
+        ariaLabel={pendingCount > 0 ? `Review changes, ${pendingCount} pending ${pendingCount > 1 ? 'comments' : 'comment'}` : 'Review changes'}
+        buttonClass="btn primary"
+        popoverClass="review"
+        align="right"
+      >
+        {(close) => (
+          <ReviewPanel
+            prKey={p.prKey}
+            pending={p.pending}
+            comparison={p.comparison}
+            lastUpdate={lastUpdate}
+            closed={p.closed}
+            vote={p.vote}
+            onOpen={(item) => {
+              close();
+              p.onOpenPending(item);
+            }}
+            onEdit={p.onEditPending}
+            onRemove={p.onDiscardPending}
+            onUpload={p.onUpload}
+            onSearchPeople={p.onSearchPeople}
+            onPostComments={p.onPostReviewComments}
+            onPostSummary={p.onPostSummary}
+            onVote={p.onVote}
+            onDiscard={p.onDiscardReview}
+            onSubmitted={p.onReviewed}
+          />
+        )}
       </Menu>
-      <button class="btn" title="Back to the Azure DevOps view" onClick={p.onExit}>
-        ADO view
-      </button>
     </div>
   );
 }

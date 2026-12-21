@@ -1,11 +1,13 @@
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { MAX_PREFETCH_FILES, pullRequestState, viewedKey } from '../ado/api';
+import { AdoError, MAX_PREFETCH_FILES, pullRequestState, viewedKey } from '../ado/api';
 import { routeKey } from '../ado/route';
 import type { Session } from '../ado/session';
 import { diskCache, maintainDiskCache } from '../cache';
 import { watchNativeNewChanges } from '../early';
+import { failureCode, failureHint, type Failure } from '../model/failure';
 import { hiddenViewedCount, searchedFiles, shownFiles, withForced } from '../model/filters';
+import { conversations, openCounts } from '../model/threads';
 import { buildTree } from '../model/tree';
 import { viewedJump } from '../model/viewed';
 import type {
@@ -29,6 +31,7 @@ import type { DiffModel } from '../model/diff';
 import { initialComparison, lineLink, spanLabel } from '../model/links';
 import { findMatches, normalizeQuery, stepMatch } from '../model/search';
 import { loadPending, MAX_PENDING, removePending, storePending, watchPending } from '../review';
+import { loadReviewed, storeReviewed, type Reviewed } from '../reviewed';
 import { BACKGROUND } from '../scheduler';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, watchSettings, type Settings } from '../settings';
 import { errorMessage, extensionOf } from '../util';
@@ -37,12 +40,15 @@ import { formatCount } from './Diffstat';
 import { FileTree } from './FileTree';
 import { FileView } from './FileView';
 import { FindBar } from './FindBar';
+import { Icon } from './icons';
 import {
+  commentOnLine,
   currentSection,
   fileSections,
   holdScroll,
   isEditable,
   MARGIN,
+  markLine,
   nextUnresolved,
   scrollToElement,
   sectionOf,
@@ -83,6 +89,7 @@ function escapeClearsHighlight(pane: HTMLElement, event: KeyboardEvent, target: 
 export interface BuildState {
   state: 'failed' | 'running' | 'passed' | 'other';
   label: string;
+  short: string;
   url: string;
   title: string;
 }
@@ -94,15 +101,26 @@ function summarizeBuilds(report: BuildReport | null, source: string): BuildState
   const warnings = issues.length - errors;
   const failed = report.builds.find((item) => item.result === 'failed' || item.result === 'partiallySucceeded');
   const running = report.builds.find((item) => item.status === 'inProgress' || item.status === 'notStarted');
-  const count = (value: number, word: string) => (value ? ` · ${value} ${word}${value > 1 ? 's' : ''}` : '');
+  const plural = (value: number, word: string) => `${value} ${word}${value > 1 ? 's' : ''}`;
+  const count = (value: number, word: string) => (value ? ` · ${plural(value, word)}` : '');
   const other = !!source && report.builds.every((item) => item.source !== source);
   const suffix = other ? ' · other update' : '';
   const title = other ? 'The latest build ran on another update of this pull request. Open its results' : 'Open the build results';
-  const summary = (state: BuildState['state'], label: string, url: string): BuildState => ({ state, label: `${label}${suffix}`, url, title });
-  if (failed) return summary('failed', `Build failed${count(errors, 'error')}`, failed.url);
-  if (running) return summary('running', 'Build running', running.url);
-  if (report.builds.every((item) => item.result === 'succeeded')) return summary('passed', `Build passed${count(warnings, 'warning')}`, report.builds[0].url);
-  return summary('other', `Build ${report.builds[0].result || report.builds[0].status}`, report.builds[0].url);
+  const summary = (state: BuildState['state'], label: string, short: string, url: string): BuildState => ({ state, label: `${label}${suffix}`, short, url, title });
+  if (failed) return summary('failed', `Build failed${count(errors, 'error')}`, errors ? plural(errors, 'error') : 'Failed', failed.url);
+  if (running) return summary('running', 'Build running', 'Running', running.url);
+  if (report.builds.every((item) => item.result === 'succeeded')) {
+    return summary('passed', `Build passed${count(warnings, 'warning')}`, warnings ? plural(warnings, 'warning') : 'Passed', report.builds[0].url);
+  }
+  const outcome = report.builds[0].result || report.builds[0].status;
+  return summary('other', `Build ${outcome}`, outcome, report.builds[0].url);
+}
+
+interface Notice {
+  kind: 'info' | 'error';
+  text: string;
+  action?: { label: string; run(): void };
+  comparison?: Comparison;
 }
 const FIRST_FILES = 12;
 const FILE_STEP = 12;
@@ -147,8 +165,13 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [threadsState, setThreadsState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [viewed, setViewed] = useState<ReadonlySet<string>>(() => new Set());
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [reload, setReload] = useState(0);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [reviewed, setReviewed] = useState<Reviewed | null>(null);
+  const [cast, setCast] = useState<number | null>(null);
+  const jump = useRef<{ path: string; thread: number } | null>(null);
   const [pending, setPending] = useState<PendingComment[]>([]);
   const pendingRef = useRef(pending);
   pendingRef.current = pending;
@@ -188,6 +211,9 @@ export function App({ route, session, theme, onExit }: AppProps) {
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
+  const warn = useCallback((text: string) => setNotice({ kind: 'error', text }), []);
+  const fail = useCallback((e: unknown) => setError({ message: errorMessage(e), status: e instanceof AdoError ? e.status : 0 }), []);
+
   const changeComparison = useCallback((next: Comparison) => {
     setLinked(null);
     setForcedPath(null);
@@ -210,6 +236,9 @@ export function App({ route, session, theme, onExit }: AppProps) {
   }, []);
 
   useEffect(() => watchSettings(setSettings), []);
+
+  const settingsNow = useRef(settings);
+  settingsNow.current = settings;
 
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setSettings((previous) => ({ ...previous, ...patch }));
@@ -247,12 +276,62 @@ export function App({ route, session, theme, onExit }: AppProps) {
         setComparison(initialComparison(list, route.comparison));
       })
       .catch((e) => {
-        if (alive) setError(errorMessage(e));
+        if (alive) fail(e);
       });
     return () => {
       alive = false;
     };
-  }, [session]);
+  }, [session, attempt, fail]);
+
+  useEffect(() => {
+    let alive = true;
+    setReviewed(null);
+    void loadReviewed(prKey).then((found) => {
+      if (alive) setReviewed(found);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [prKey]);
+
+  const markReviewed = useCallback(() => {
+    const at = comparisonRef.current;
+    if (!at) return;
+    void storeReviewed(prKey, at.target).then((stored) => {
+      if (stored) setReviewed(stored);
+    });
+  }, [prKey]);
+
+  const loadThreads = useCallback(
+    (at: Comparison, alive: () => boolean) => {
+      if (!alive()) return;
+      setThreadsState('loading');
+      session.threads(at).then(
+        (list) => {
+          if (!alive()) return;
+          setThreads(list);
+          setThreadsState('ready');
+        },
+        (e) => {
+          if (!alive()) return;
+          setThreadsState('failed');
+          setNotice({
+            kind: 'error',
+            text: `Could not load comments: ${errorMessage(e)}`,
+            comparison: at,
+            action: {
+              label: 'Retry',
+              run: () => {
+                setNotice(null);
+                loadThreads(at, () => comparisonRef.current === at);
+              },
+            },
+          });
+        },
+      );
+    },
+    [session],
+  );
 
   useEffect(() => {
     if (!pr || !comparison) return;
@@ -260,35 +339,35 @@ export function App({ route, session, theme, onExit }: AppProps) {
     setFiles(null);
     setStats(new Map());
     setThreads([]);
-    setThreadsState('loading');
     setError(null);
+    setNotice((current) => (current?.comparison ? null : current));
     Promise.all([session.changes(comparison), session.viewed(pr).catch(() => new Set<string>())])
       .then(([list, seen]) => {
         if (!alive) return;
         setFiles(list.length > MAX_FILES ? list.slice(0, MAX_FILES) : list);
         setViewed(seen);
-        if (list.length > MAX_FILES)
-          setNotice(`Showing the first ${formatCount(MAX_FILES)} of ${formatCount(list.length)} files. Open the ADO view for the others.`);
+        if (list.length > MAX_FILES) {
+          setNotice({
+            kind: 'info',
+            text: `Showing the first ${formatCount(MAX_FILES)} of ${formatCount(list.length)} files.`,
+            action: { label: 'Open the ADO view', run: onExit },
+          });
+        }
       })
       .catch((e) => {
-        if (alive) setError(errorMessage(e));
+        if (alive) fail(e);
       });
-    session
-      .threads(comparison)
-      .then((list) => {
-        if (!alive) return;
-        setThreads(list);
-        setThreadsState('ready');
-      })
-      .catch((e) => {
-        if (!alive) return;
-        setNotice(`Could not load comments: ${errorMessage(e)}`);
-        setThreadsState('failed');
-      });
+    loadThreads(comparison, () => alive);
     return () => {
       alive = false;
     };
-  }, [session, pr, comparison]);
+  }, [session, pr, comparison, reload, fail, loadThreads]);
+
+  const retry = () => {
+    setError(null);
+    if (pr && comparison) setReload((value) => value + 1);
+    else setAttempt((value) => value + 1);
+  };
 
   const people = usePeople(threads, client);
   const { remember } = people;
@@ -369,6 +448,8 @@ export function App({ route, session, theme, onExit }: AppProps) {
   }, [threads, pendingThreads]);
 
   const commented = useMemo(() => new Set(threadsByPath.keys()), [threadsByPath]);
+  const talk = useMemo(() => conversations((files ?? []).map((file) => file.path), threadsByPath), [files, threadsByPath]);
+  const unresolved = useMemo(() => openCounts(talk.open), [talk]);
 
   const matchingFiles = useMemo(() => {
     if (!files) return [];
@@ -477,10 +558,10 @@ export function App({ route, session, theme, onExit }: AppProps) {
       setLinked({ path: file.path, ...span, scroll: 0, copied: true });
       navigator.clipboard.writeText(lineLink(route, comparison, file.path, span)).then(
         () => showToast(`Link to ${spanLabel(span)} copied. ${span.start === span.end ? 'Click the line number again or press Esc' : 'Press Esc'} to clear the highlight.`),
-        (e) => setNotice(`Could not copy the link: ${errorMessage(e)}`),
+        (e) => warn(`Could not copy the link: ${errorMessage(e)}`),
       );
     },
-    [comparison, route, showToast],
+    [comparison, route, showToast, warn],
   );
 
   const linkShown = useCallback(() => setLinked((previous) => (previous?.scroll ? { ...previous, scroll: 0 } : previous)), []);
@@ -502,10 +583,10 @@ export function App({ route, session, theme, onExit }: AppProps) {
       session.forget('viewed');
       client.setViewed(pr, [key], value).catch((e) => {
         apply(!value);
-        setNotice(`Could not mark ${file.path} as ${value ? 'viewed' : 'not viewed'}: ${errorMessage(e)}`);
+        warn(`Could not mark ${file.path} as ${value ? 'viewed' : 'not viewed'}: ${errorMessage(e)}`);
       });
     },
-    [client, pr, session],
+    [client, pr, session, warn],
   );
 
   const goToFile = useCallback(
@@ -586,10 +667,63 @@ export function App({ route, session, theme, onExit }: AppProps) {
       const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
       const item: PendingComment = { id, path: file.path, range, content, mentions, changeTrackingId: file.changeTrackingId, comparison: at, created: Date.now() };
       setPending((list) => [...list, item]);
-      storePending(prKey, item).catch((e) => setNotice(`Could not keep the pending comment in this browser: ${errorMessage(e)}`));
+      storePending(prKey, item).catch((e) => warn(`Could not keep the pending comment in this browser: ${errorMessage(e)}`));
     },
-    [prKey],
+    [prKey, warn],
   );
+
+  const editPending = useCallback(
+    (id: string, content: string, mentions: Record<string, string>) => {
+      const item = pendingRef.current.find((entry) => entry.id === id);
+      if (!item) return;
+      const next = { ...item, content, mentions };
+      setPending((list) => list.map((entry) => (entry.id === id ? next : entry)));
+      storePending(prKey, next).catch((e) => warn(`Could not keep the edited comment in this browser: ${errorMessage(e)}`));
+    },
+    [prKey, warn],
+  );
+
+  const openThread = useCallback(
+    (path: string, thread: number) => {
+      if (!settingsNow.current.showComments) void updateSettings({ showComments: true });
+      setForcedPath(path);
+      ensureMounted(path);
+      setFocused(path);
+      setExpandRequest((previous) => ({ path, tick: (previous?.tick ?? 0) + 1 }));
+      requestAnimationFrame(() => scrollToFile(path, thread));
+    },
+    [ensureMounted, scrollToFile, updateSettings],
+  );
+
+  const openConversation = useCallback((thread: Thread) => openThread(thread.path, thread.id), [openThread]);
+
+  const openPending = useCallback(
+    (item: PendingComment) => {
+      const thread = -1 - pendingRef.current.findIndex((entry) => entry.id === item.id);
+      const shown = comparisonRef.current;
+      if (shown && shown.base === item.comparison.base && shown.target === item.comparison.target) {
+        openThread(item.path, thread);
+        return;
+      }
+      jump.current = { path: item.path, thread };
+      changeComparison(item.comparison);
+      setForcedPath(item.path);
+      setExpandRequest((previous) => ({ path: item.path, tick: (previous?.tick ?? 0) + 1 }));
+    },
+    [openThread, changeComparison],
+  );
+
+  useEffect(() => {
+    if (!files || !pane || !jump.current) return;
+    const { path, thread } = jump.current;
+    jump.current = null;
+    ensureMounted(path);
+    setFocused(path);
+    requestAnimationFrame(() => scrollToFile(path, thread));
+  }, [files, pane, scrollToFile, ensureMounted]);
+
+  const upload = useCallback((file: File) => client.uploadAttachment(file), [client]);
+  const searchPeople = useCallback((query: string) => client.searchPeople(query), [client]);
 
   const discardPending = useCallback(
     (id: string) => {
@@ -639,7 +773,14 @@ export function App({ route, session, theme, onExit }: AppProps) {
     [client, session],
   );
 
-  const castVote = useCallback((value: Vote) => client.vote(value), [client]);
+  const castVote = useCallback(
+    async (value: Vote) => {
+      await client.vote(value);
+      setCast(value);
+    },
+    [client],
+  );
+  const vote = cast ?? (pr && me ? pr.votes[me] ?? 0 : 0);
 
   useEffect(() => {
     if (!pr) return;
@@ -752,6 +893,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     else if (key === 'Escape' && linked && escapeClearsHighlight(pane, event, target)) setLinked(null);
     else if (key === 'n' || key === 'p') {
       const section = stepFile(pane, key === 'n' ? 1 : -1, position());
+      markLine(null);
       if (section) moveTo(section, 0);
     } else if (key === 'j' || key === 'k') {
       const from = position();
@@ -759,8 +901,14 @@ export function App({ route, session, theme, onExit }: AppProps) {
       const section = row ? null : key === 'j' ? stepFile(pane, 1, from) : null;
       if (row) moveTo(row, MARGIN);
       else if (section) moveTo(section, 0);
-    } else if (key === 'u') nextUnresolvedConversation();
-    else if (key === 'v') {
+      markLine(row);
+      if (row && target instanceof HTMLElement && target !== document.body) target.blur();
+    } else if (key === 'Enter') {
+      if ((target === document.body || target === document.documentElement) && commentOnLine(pane)) event.preventDefault();
+    } else if (key === 'u') {
+      markLine(null);
+      nextUnresolvedConversation();
+    } else if (key === 'v') {
       const landing = jumping.current;
       const section = (landing ? fileSections(pane).find((item) => item.dataset.path === landing) : null) ?? sectionOf(position()) ?? currentSection(pane);
       const file = files?.find((item) => item.path === section?.dataset.path);
@@ -820,6 +968,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
       const target = event.target instanceof Element ? event.target : null;
       const section = sectionOf(target);
       cursor.current = section ? target?.closest<HTMLElement>('tr') ?? section : null;
+      markLine(null);
     };
     pane.addEventListener('mousedown', pick);
     return () => pane.removeEventListener('mousedown', pick);
@@ -941,8 +1090,21 @@ export function App({ route, session, theme, onExit }: AppProps) {
   let content: ComponentChildren;
   if (error) {
     content = (
-      <div class="blank">
-        <p class="error-text">{error}</p>
+      <div class="blank failure" role="alert">
+        <Icon name="alert" size={24} class="failure-icon" />
+        <h2>Couldn't load this pull request</h2>
+        <p>{failureHint(error.status)}</p>
+        <div class="failure-actions">
+          <button class="btn primary" onClick={retry}>
+            Retry
+          </button>
+          <button class="btn" onClick={onExit}>
+            Open the ADO view
+          </button>
+        </div>
+        <p class="failure-code" title={error.message}>
+          {failureCode(error)}
+        </p>
       </div>
     );
   } else if (!files || !pr || !comparison) {
@@ -964,6 +1126,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
               pane={pane}
               isViewed={isViewed}
               commented={commented}
+              unresolved={unresolved}
               light={theme === 'light'}
               iconStyle={settings.iconStyle}
               width={treeWidth}
@@ -999,93 +1162,92 @@ export function App({ route, session, theme, onExit }: AppProps) {
             />
           )}
           <ScrollRoot.Provider value={pane}>
-            <PeopleContext.Provider value={people}>
-              {filtered && (
-                <div class="filter-note" role="status">
-                  <span>
-                    Showing {visibleFiles.length} of {files.length} files
-                    {hiddenViewed > 0 && ` · ${hiddenViewed} viewed ${hiddenViewed > 1 ? 'files' : 'file'} hidden`}
-                  </span>
-                  <button class="link" onClick={clearFilters}>
-                    Clear filters
-                  </button>
-                </div>
-              )}
-              <div key="edge-start" class="files-edge" data-edge="start" aria-hidden="true" />
-              {pane &&
-                files.slice(0, mountCount).map((file, rank) => (
-                  <FileView
-                    key={`${comparisonKey}|${file.path}`}
-                    file={file}
-                    rank={rank}
-                    hidden={!visiblePaths.has(file.path)}
-                    stat={stats.get(file.path)}
-                    threads={threadsByPath.get(file.path) ?? NO_THREADS}
-                    viewed={isViewed(file)}
-                    split={settings.split}
-                    wrap={settings.wrap}
-                    hideWhitespace={settings.hideWhitespace}
-                    showComments={settings.showComments}
-                    client={client}
-                    pr={pr}
-                    route={route}
-                    comparison={comparison}
-                    session={session}
-                    focused={focused === file.path}
-                    expandTick={expandRequest?.path === file.path ? expandRequest.tick : 0}
-                    onViewed={markViewed}
-                    onThreadAdded={addThread}
-                    onThreadUpdated={updateThread}
-                    onCommitted={checkAfterCommit}
-                    reviewing={pending.length > 0}
-                    onReview={addPending}
-                    onDiscardPending={discardPending}
-                    query={needle}
-                    reveal={reveal?.path === file.path ? reveal : null}
-                    currentIndex={current?.path === file.path ? current.index : null}
-                    issues={issuesByFile.get(file.path) ?? NO_ISSUES}
-                    generated={settings.collapseGenerated && isGenerated(file.path)}
-                    me={me}
-                    linked={linked?.path === file.path ? linked : null}
-                    onLink={copyLink}
-                    onLinkShown={linkShown}
-                  />
-                ))}
-              <div key="edge-end" class="files-edge" data-edge="end" aria-hidden="true" />
-              {visibleFiles.length === 0 && (
-                <div class="blank">
-                  {hiddenViewed > 0 ? (
+            {filtered && (
+              <div class="filter-note" role="status">
+                <span>
+                  Showing {visibleFiles.length} of {files.length} files
+                  {hiddenViewed > 0 && ` · ${hiddenViewed} viewed ${hiddenViewed > 1 ? 'files' : 'file'} hidden`}
+                </span>
+                <button class="link" onClick={clearFilters}>
+                  Clear filters
+                </button>
+              </div>
+            )}
+            <div key="edge-start" class="files-edge" data-edge="start" aria-hidden="true" />
+            {pane &&
+              files.slice(0, mountCount).map((file, rank) => (
+                <FileView
+                  key={`${comparisonKey}|${file.path}`}
+                  file={file}
+                  rank={rank}
+                  hidden={!visiblePaths.has(file.path)}
+                  stat={stats.get(file.path)}
+                  threads={threadsByPath.get(file.path) ?? NO_THREADS}
+                  viewed={isViewed(file)}
+                  split={settings.split}
+                  wrap={settings.wrap}
+                  hideWhitespace={settings.hideWhitespace}
+                  showComments={settings.showComments}
+                  client={client}
+                  pr={pr}
+                  route={route}
+                  comparison={comparison}
+                  session={session}
+                  focused={focused === file.path}
+                  expandTick={expandRequest?.path === file.path ? expandRequest.tick : 0}
+                  onViewed={markViewed}
+                  onThreadAdded={addThread}
+                  onThreadUpdated={updateThread}
+                  onCommitted={checkAfterCommit}
+                  reviewing={pending.length > 0}
+                  onReview={addPending}
+                  onDiscardPending={discardPending}
+                  onRevisePending={editPending}
+                  query={needle}
+                  reveal={reveal?.path === file.path ? reveal : null}
+                  currentIndex={current?.path === file.path ? current.index : null}
+                  issues={issuesByFile.get(file.path) ?? NO_ISSUES}
+                  generated={settings.collapseGenerated && isGenerated(file.path)}
+                  me={me}
+                  linked={linked?.path === file.path ? linked : null}
+                  onLink={copyLink}
+                  onLinkShown={linkShown}
+                />
+              ))}
+            <div key="edge-end" class="files-edge" data-edge="end" aria-hidden="true" />
+            {visibleFiles.length === 0 && (
+              <div class="blank">
+                {hiddenViewed > 0 ? (
+                  <>
+                    <span>
+                      {hiddenViewed > 1
+                        ? `The ${hiddenViewed} files matching your filters are all viewed, and viewed files are hidden.`
+                        : 'The file matching your filters is viewed, and viewed files are hidden.'}
+                    </span>
+                    <button class="link" onClick={() => updateSettings({ hideViewed: false })}>
+                      Show viewed files
+                    </button>
+                  </>
+                ) : settings.commentedOnly && matchingFiles.length > 0 ? (
+                  threadsState === 'loading' ? (
+                    'Loading comments…'
+                  ) : (
                     <>
                       <span>
-                        {hiddenViewed > 1
-                          ? `The ${hiddenViewed} files matching your filters are all viewed, and viewed files are hidden.`
-                          : 'The file matching your filters is viewed, and viewed files are hidden.'}
+                        {threadsState === 'failed'
+                          ? 'The comments could not be loaded, so the files with comments cannot be shown.'
+                          : 'None of the files matching your filters has comments.'}
                       </span>
-                      <button class="link" onClick={() => updateSettings({ hideViewed: false })}>
-                        Show viewed files
+                      <button class="link" onClick={() => updateSettings({ commentedOnly: false })}>
+                        Show all files
                       </button>
                     </>
-                  ) : settings.commentedOnly && matchingFiles.length > 0 ? (
-                    threadsState === 'loading' ? (
-                      'Loading comments…'
-                    ) : (
-                      <>
-                        <span>
-                          {threadsState === 'failed'
-                            ? 'The comments could not be loaded, so the files with comments cannot be shown.'
-                            : 'None of the files matching your filters has comments.'}
-                        </span>
-                        <button class="link" onClick={() => updateSettings({ commentedOnly: false })}>
-                          Show all files
-                        </button>
-                      </>
-                    )
-                  ) : (
-                    'No changed files match the current filters.'
-                  )}
-                </div>
-              )}
-            </PeopleContext.Provider>
+                  )
+                ) : (
+                  'No changed files match the current filters.'
+                )}
+              </div>
+            )}
           </ScrollRoot.Provider>
         </div>
       </div>
@@ -1094,75 +1256,94 @@ export function App({ route, session, theme, onExit }: AppProps) {
 
   return (
     <div class="root" data-theme={theme}>
-      <Toolbar
-        iterations={iterations}
-        comparison={comparison}
-        onComparison={changeComparison}
-        settings={settings}
-        onSettings={changeSettings}
-        prKey={prKey}
-        extensions={extensions}
-        viewedCount={viewedCount}
-        commentedCount={commentedCount}
-        fileCount={files?.length ?? 0}
-        added={totals.added}
-        partial={totals.partial}
-        pendingCount={pending.length}
-        onFind={openFind}
-        onShortcuts={() => setShowShortcuts(true)}
-        build={build}
-        closed={pr?.closed ?? null}
-        onPostReviewComments={postReviewComments}
-        onPostSummary={postSummary}
-        onVote={castVote}
-        onDiscardReview={discardReview}
-        deleted={totals.deleted}
-        onExit={onExit}
-      />
-      {showShortcuts && (
-        <div class="shortcuts" role="dialog" aria-label="Keyboard shortcuts">
-          <p class="menu-title">Keyboard shortcuts</p>
-          {SHORTCUTS.map(([keys, label]) => (
-            <div class="shortcut-row" key={keys}>
-              <kbd>{keys}</kbd>
-              <span>{label}</span>
-            </div>
-          ))}
-          <button class="btn" onClick={() => setShowShortcuts(false)}>
-            Close
-          </button>
-        </div>
-      )}
-      {notice && (
-        <div class="flash" role="status">
-          <span>{notice}</span>
-          <button class="link" onClick={() => setNotice(null)}>
-            Dismiss
-          </button>
-        </div>
-      )}
-      {freshCount > 0 && (
-        <div class="update-banner" role="status">
-          <span>
-            {freshCount > 1 ? `${freshCount} new updates were pushed` : `Update ${fresh?.[fresh.length - 1]?.id} was pushed`} since this page was loaded.
-          </span>
-          <button class="btn primary" onClick={() => showFresh(false)}>
-            View new changes
-          </button>
-          <button class="btn" onClick={() => showFresh(true)}>
-            View all changes
-          </button>
-          <button class="link" onClick={dismissFresh}>
-            Dismiss
-          </button>
-        </div>
-      )}
-      {content}
-      {toast && (
-        <div class="toast" role="status">
-          {toast}
-        </div>
-      )}
+      <PeopleContext.Provider value={people}>
+        <Toolbar
+          iterations={iterations}
+          comparison={comparison}
+          onComparison={changeComparison}
+          reviewed={reviewed}
+          settings={settings}
+          onSettings={changeSettings}
+          prKey={prKey}
+          extensions={extensions}
+          viewedCount={viewedCount}
+          commentedCount={commentedCount}
+          fileCount={files && !error ? files.length : null}
+          conversations={talk}
+          threadsState={threadsState}
+          onOpenThread={openConversation}
+          added={totals.added}
+          partial={totals.partial}
+          pending={pending}
+          vote={vote}
+          onOpenPending={openPending}
+          onEditPending={editPending}
+          onDiscardPending={discardPending}
+          onUpload={upload}
+          onSearchPeople={searchPeople}
+          onReviewed={markReviewed}
+          onFind={openFind}
+          onShortcuts={() => setShowShortcuts(true)}
+          build={build}
+          closed={pr?.closed ?? null}
+          onPostReviewComments={postReviewComments}
+          onPostSummary={postSummary}
+          onVote={castVote}
+          onDiscardReview={discardReview}
+          deleted={totals.deleted}
+          onExit={onExit}
+        />
+        {showShortcuts && (
+          <div class="shortcuts" role="dialog" aria-label="Keyboard shortcuts">
+            <p class="menu-title">Keyboard shortcuts</p>
+            {SHORTCUTS.map(([keys, label]) => (
+              <div class="shortcut-row" key={keys}>
+                <kbd>{keys}</kbd>
+                <span>{label}</span>
+              </div>
+            ))}
+            <button class="btn" onClick={() => setShowShortcuts(false)}>
+              Close
+            </button>
+          </div>
+        )}
+        {notice && (
+          <div class={`flash is-${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
+            <Icon name={notice.kind === 'error' ? 'alert' : 'info'} />
+            <span>{notice.text}</span>
+            {notice.action && (
+              <button class="link" onClick={notice.action.run}>
+                {notice.action.label}
+              </button>
+            )}
+            <button class="link" onClick={() => setNotice(null)}>
+              Dismiss
+            </button>
+          </div>
+        )}
+        {freshCount > 0 && (
+          <div class="update-banner" role="status">
+            <span>
+              {freshCount > 1 ? `${freshCount} new updates were pushed` : `Update ${fresh?.[fresh.length - 1]?.id} was pushed`} since this page was loaded.
+            </span>
+            <button class="btn primary" onClick={() => showFresh(false)}>
+              View new changes
+            </button>
+            <button class="btn" onClick={() => showFresh(true)}>
+              View all changes
+            </button>
+            <button class="link" onClick={dismissFresh}>
+              Dismiss
+            </button>
+          </div>
+        )}
+        {content}
+        {toast && (
+          <div class="toast" role="status">
+            {toast}
+          </div>
+        )}
+      </PeopleContext.Provider>
     </div>
   );
 }

@@ -30,6 +30,7 @@ export interface PullRequest {
   sourceBranch: string;
   targetBranch: string;
   fork: boolean;
+  votes: Record<string, number>;
 }
 
 export interface Iteration {

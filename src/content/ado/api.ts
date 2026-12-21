@@ -131,6 +131,7 @@ interface RawPullRequest {
   targetRefName: string;
   forkSource?: unknown;
   repository: { id: string; project: { id: string } };
+  reviewers?: Array<{ id?: string; vote?: number }>;
 }
 
 interface RawPush {
@@ -488,6 +489,7 @@ export class AdoClient {
       sourceBranch: stripRef(raw.sourceRefName),
       targetBranch: stripRef(raw.targetRefName),
       fork: !!raw.forkSource,
+      votes: Object.fromEntries((raw.reviewers ?? []).flatMap((reviewer) => (reviewer.id ? [[reviewer.id.toLowerCase(), reviewer.vote ?? 0]] : []))),
     };
   }
 

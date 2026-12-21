@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { getDraft } from '../drafts';
+import { deleteDraft, getDraft } from '../drafts';
 import { excerpt } from '../model/markdown';
 import { decodeMentions } from '../model/mentions';
 import type { Anchor } from '../model/selection';
@@ -42,7 +42,7 @@ const LABELS: Record<ThreadStatus, string> = {
 
 const MARKS: Partial<Record<ThreadStatus, IconName>> = { fixed: 'checkCircleFill', closed: 'checkCircleFill', byDesign: 'checkCircleFill', wontFix: 'skip' };
 
-function StatusMark({ status }: { status: ThreadStatus }) {
+export function StatusMark({ status }: { status: ThreadStatus }) {
   const icon = MARKS[status];
   return (
     <span class="mark" data-status={status}>
@@ -98,6 +98,7 @@ interface ThreadViewProps extends ThreadActions {
   onUpload(file: File): Promise<string>;
   onSearchPeople(query: string): Promise<Person[]>;
   onDiscard?(): void;
+  onRevise?(content: string, mentions: Record<string, string>): void;
   me: string | null;
 }
 
@@ -203,43 +204,76 @@ function CommentItem({ comment, ...p }: ThreadViewProps & { comment: Comment }) 
 }
 
 export function ThreadView(props: ThreadViewProps) {
-  const { thread, anchor, detached = false, language, onDiscard } = props;
+  return props.thread.pendingId ? <DraftThread {...props} /> : <PostedThread {...props} />;
+}
+
+function DraftThread({ thread, anchor, language, draftScope, onDiscard, onRevise, onUpload, onSearchPeople }: ThreadViewProps) {
   const names = useMentionNames(thread.mentions);
-  const place = threadPlace(thread, detached);
-  if (thread.pendingId) {
-    return (
-      <div class="thread pending">
-        <header class="th">
-          <span class="th-lead">
-            <Icon name="issueDraft" />
-          </span>
-          <b class="th-state">Pending</b>
-          <span class="th-place">{place ? `${place} · Sent with your review` : 'Sent with your review'}</span>
-          <span class="thread-tools">
-            <button
-              class="ghost tool"
-              title="Delete this pending comment"
-              aria-label="Delete this pending comment"
-              onClick={(event) => {
-                if (event.isTrusted) onDiscard?.();
-              }}
-            >
-              <Icon name="trash" />
+  const place = threadPlace(thread, true);
+  const comment = thread.comments[0];
+  const draftKey = `${draftScope}|pending:${thread.pendingId}`;
+  const [editing, setEditing] = useState(() => !!onRevise && !!getDraft(draftKey));
+  const initial = useMemo(() => decodeMentions(comment.content, names), [comment.content, names]);
+
+  return (
+    <div class="thread pending" data-thread={thread.id}>
+      <header class="th">
+        <span class="th-lead">
+          <Icon name="issueDraft" />
+        </span>
+        <b class="th-state">Draft</b>
+        <span class="th-place">
+          {place && `${place} · `}Only you can see it until you submit your review
+        </span>
+        <span class="thread-tools">
+          {onRevise && !editing && (
+            <button class="ghost tool" title="Edit this draft comment" aria-label="Edit this draft comment" onClick={() => setEditing(true)}>
+              <Icon name="pencil" />
             </button>
-          </span>
-        </header>
-        {thread.comments.map((comment) => (
-          <article class="cmt" key={comment.id}>
-            <span class="cmt-rail" />
-            <div class="cmt-main">
-              <Markdown source={comment.content} mentions={names} language={language} anchor={anchor} />
-            </div>
-          </article>
-        ))}
-      </div>
-    );
-  }
-  return <PostedThread {...props} />;
+          )}
+          <button
+            class="ghost tool"
+            title="Delete this draft comment"
+            aria-label="Delete this draft comment"
+            onClick={(event) => {
+              if (!event.isTrusted) return;
+              deleteDraft(draftKey);
+              onDiscard?.();
+            }}
+          >
+            <Icon name="trash" />
+          </button>
+        </span>
+      </header>
+      <article class="cmt">
+        <span class="cmt-rail" />
+        <div class="cmt-main">
+          {editing && onRevise ? (
+            <MarkdownEditor
+              placeholder="Edit comment"
+              submitLabel="Save"
+              autoFocus
+              draftKey={draftKey}
+              initialText={initial.text}
+              initialPeople={initial.people}
+              mentions={names}
+              anchor={anchor}
+              language={language}
+              onUpload={onUpload}
+              onSearchPeople={onSearchPeople}
+              onSubmit={async (content, mentions) => {
+                onRevise(content, mentions);
+                setEditing(false);
+              }}
+              onCancel={() => setEditing(false)}
+            />
+          ) : (
+            <Markdown source={comment.content} mentions={names} language={language} anchor={anchor} />
+          )}
+        </div>
+      </article>
+    </div>
+  );
 }
 
 function CopyLink({ link }: { link: string }) {

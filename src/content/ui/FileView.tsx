@@ -7,6 +7,7 @@ import type { Session } from '../ado/session';
 import { hidesLines } from '../model/diff';
 import { languageFor } from '../model/highlight';
 import { isImage } from '../model/images';
+import { isResolved } from '../model/threads';
 import { basename, dirname } from '../model/tree';
 import type { BuildIssue, ChangeKind, CommentRange, Comparison, DiffStat, FileChange, LineSpan, PrRoute, PullRequest, Thread } from '../model/types';
 import { NEAR, VISIBLE } from '../scheduler';
@@ -54,6 +55,7 @@ interface FileViewProps {
   reviewing: boolean;
   onReview(file: FileChange, comparison: Comparison, range: CommentRange, content: string, mentions: Record<string, string>): void;
   onDiscardPending(id: string): void;
+  onRevisePending(id: string, content: string, mentions: Record<string, string>): void;
   query: string;
   reveal: Reveal | null;
   currentIndex: number | null;
@@ -274,6 +276,7 @@ function FileViewImpl(p: FileViewProps) {
               onUpload={upload}
               onSearchPeople={searchPeople}
               onDiscard={thread.pendingId ? () => p.onDiscardPending(thread.pendingId ?? '') : undefined}
+              onRevise={thread.pendingId ? (content, mentions) => p.onRevisePending(thread.pendingId ?? '', content, mentions) : undefined}
               me={p.me}
               {...threadActions(thread, {
                 session: p.session,
@@ -288,7 +291,7 @@ function FileViewImpl(p: FileViewProps) {
         </WrittenCode>
       </ErrorBoundary>
     ),
-    [language, upload, searchPeople, prKey, p.client, p.onThreadUpdated, p.onDiscardPending, p.onCommitted, p.me, p.route, p.pr, p.session],
+    [language, upload, searchPeople, prKey, p.client, p.onThreadUpdated, p.onDiscardPending, p.onRevisePending, p.onCommitted, p.me, p.route, p.pr, p.session],
   );
 
   const copyPath = () => {
@@ -299,6 +302,7 @@ function FileViewImpl(p: FileViewProps) {
   };
 
   const threadsShown = p.showComments && showThreads;
+  const openThreads = p.threads.filter((thread) => !thread.pendingId && !isResolved(thread.status)).length;
   const errors = p.issues.filter((issue) => issue.severity === 'error').length;
   const warnings = p.issues.length - errors;
   let note: ComponentChildren = null;
@@ -453,11 +457,13 @@ function FileViewImpl(p: FileViewProps) {
         </span>
         {errors > 0 && (
           <span class="issue-badge error" title={`${errors} build ${errors > 1 ? 'errors' : 'error'}`}>
+            <Icon name="xCircleFill" size={12} />
             {errors}
           </span>
         )}
         {warnings > 0 && (
           <span class="issue-badge warning" title={`${warnings} build ${warnings > 1 ? 'warnings' : 'warning'}`}>
+            <Icon name="alertFill" size={12} />
             {warnings}
           </span>
         )}
@@ -472,12 +478,13 @@ function FileViewImpl(p: FileViewProps) {
               aria-pressed={showThreads}
               onClick={() => setShowThreads(!showThreads)}
             >
-              <Icon name="comment" />
+              <Icon name="commentDiscussion" />
               {p.threads.length}
+              {openThreads > 0 && ` · ${openThreads} open`}
             </button>
           )}
           <button
-            class="ghost"
+            class="ghost labelled"
             title="Comment on this file"
             aria-label="Comment on this file"
             onClick={() => {
@@ -485,7 +492,8 @@ function FileViewImpl(p: FileViewProps) {
               setFileComposer(true);
             }}
           >
-            <Icon name="plus" />
+            <Icon name="comment" />
+            <span>Comment</span>
           </button>
           <label class={`viewed${p.viewed ? ' on' : ''}`}>
             <input

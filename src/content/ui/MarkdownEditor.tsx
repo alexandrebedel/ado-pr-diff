@@ -5,6 +5,7 @@ import { encodeMentions, mentionNames } from '../model/mentions';
 import type { Anchor } from '../model/selection';
 import type { Person } from '../model/types';
 import { errorMessage } from '../util';
+import { runningUploads, trackUpload, type Swap } from '../uploads';
 import { PeopleContext } from './context';
 import { Icon, type IconName } from './icons';
 import { Markdown } from './Markdown';
@@ -36,8 +37,11 @@ const SHORTCUTS: Record<string, Format> = { b: 'bold', i: 'italic', k: 'link', e
 
 interface MarkdownEditorProps {
   placeholder: string;
-  submitLabel: string;
-  onSubmit(content: string, mentions: Record<string, string>): Promise<void>;
+  submitLabel?: string;
+  onSubmit?(content: string, mentions: Record<string, string>): Promise<void>;
+  onChange?(content: string, mentions: Record<string, string>, uploading: boolean): void;
+  disabled?: boolean;
+  hint?: string;
   secondaryLabel?: string;
   onSecondary?(content: string, mentions: Record<string, string>): Promise<void>;
   onCancel?(): void;
@@ -153,6 +157,13 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
     else deleteDraft(p.draftKey);
   }, [text, picked, p.draftKey]);
 
+  const onChange = useRef(p.onChange);
+  onChange.current = p.onChange;
+
+  useEffect(() => {
+    onChange.current?.(encodeMentions(text.trim(), picked), mentionNames(picked), uploads > 0);
+  }, [text, picked, uploads]);
+
   const forgetDraft = () => {
     if (p.draftKey) deleteDraft(p.draftKey);
   };
@@ -168,9 +179,22 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
 
   const replaceToken = (token: string, replacement: string) => {
     const element = area.current;
-    if (element?.value.includes(token)) replaceValue(element, element.value, element.value.replace(token, replacement));
-    else setText((value) => value.replace(token, replacement));
+    if (element?.value.includes(token)) replaceValue(element, element.value, element.value.replace(token, () => replacement));
+    else setText((value) => value.replace(token, () => replacement));
   };
+
+  const follow = (done: Promise<Swap>) => {
+    setUploads((count) => count + 1);
+    void done.then(({ from, to, failure }) => {
+      replaceToken(from, to);
+      if (failure) setError(failure);
+      setUploads((count) => count - 1);
+    });
+  };
+
+  useEffect(() => {
+    if (p.draftKey) runningUploads(p.draftKey).forEach(follow);
+  }, []);
 
   const cancel = () => {
     if (!p.onCancel) return;
@@ -185,28 +209,27 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
   };
 
   const uploadAll = async (files: File[]) => {
-    if (!p.onUpload) return;
+    const upload = p.onUpload;
+    if (!upload) return;
     setError(null);
     setTab('write');
     for (const file of files) {
       const token = `![Uploading ${file.name}…]()`;
       insertToken(token);
-      setUploads((count) => count + 1);
-      try {
-        const url = await p.onUpload(file);
-        replaceToken(token, file.type.startsWith('image/') ? `![${file.name}](${url})` : `[${file.name}](${url})`);
-      } catch (e) {
-        replaceToken(`${token}\n`, '');
-        setError(errorMessage(e));
-      } finally {
-        setUploads((count) => count - 1);
-      }
+      const done = Promise.resolve()
+        .then(() => upload(file))
+        .then(
+          (url) => ({ from: token, to: file.type.startsWith('image/') ? `![${file.name}](${url})` : `[${file.name}](${url})` }),
+          (e) => ({ from: `${token}\n`, to: '', failure: errorMessage(e) }),
+        );
+      follow(p.draftKey ? trackUpload(p.draftKey, done) : done);
+      await done;
     }
   };
 
-  const submit = async (handler: (content: string, mentions: Record<string, string>) => Promise<void> = p.onSubmit) => {
+  const submit = async (handler: ((content: string, mentions: Record<string, string>) => Promise<void>) | undefined = p.onSubmit) => {
     const value = text.trim();
-    if (!value || busy || uploads > 0) return;
+    if (!handler || !value || busy || uploads > 0) return;
     setBusy(true);
     setError(null);
     try {
@@ -327,6 +350,7 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
           value={text}
           placeholder={p.placeholder}
           rows={4}
+          disabled={p.disabled}
           onInput={(e) => {
             setText(e.currentTarget.value);
             detectMention();
@@ -392,6 +416,12 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
           <Icon name="markdown" />
           Markdown is supported
         </span>
+        {p.hint && (
+          <span class="hint">
+            <Icon name="check" />
+            {p.hint}
+          </span>
+        )}
         {p.onUpload && (
           <button class="hint" onClick={() => picker.current?.click()}>
             <Icon name="image" />
@@ -426,15 +456,17 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
               {p.secondaryLabel}
             </button>
           )}
-          <button
-            class="btn primary"
-            disabled={busy || uploads > 0 || !text.trim()}
-            onClick={(event) => {
-              if (event.isTrusted) void submit();
-            }}
-          >
-            {busy ? 'Saving…' : p.submitLabel}
-          </button>
+          {p.onSubmit && (
+            <button
+              class="btn primary"
+              disabled={busy || uploads > 0 || !text.trim()}
+              onClick={(event) => {
+                if (event.isTrusted) void submit();
+              }}
+            >
+              {busy ? 'Saving…' : p.submitLabel}
+            </button>
+          )}
         </span>
       </div>
       {error && <p class="error pad">{error}</p>}

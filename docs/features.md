@@ -17,7 +17,9 @@ It works on pull requests at `dev.azure.com/<organization>/…` and at the older
 - Changed images (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO) are shown on demand, before and after side by side, with their dimensions and size.
 - Colors follow the Azure DevOps theme (background, text, borders, accent color, dark mode).
 - No flash on load: the native view is hidden from the page's very first render.
-- **ADO view** switches back to the native view. **GitHub view**, at the same spot in the native toolbar, brings the extension back.
+- **GitHub | ADO**, in the toolbar, switches back to the native view. **GitHub view**, at the same spot in the native toolbar, brings the extension back.
+- On a narrow window the toolbar folds its labels into icons instead of pushing buttons off screen.
+- If Azure DevOps refuses or fails a request, the view says why in plain words, with **Retry** and a way back to the native view.
 
 ## File tree
 
@@ -25,6 +27,7 @@ It works on pull requests at `dev.azure.com/<organization>/…` and at the older
 - Filter by extension, with a count for each one.
 - Hide the files you've already viewed.
 - Show only the files with comments, drafts included.
+- Each file shows how it changed (added, modified, renamed, deleted), a check once it's viewed, and the number of its unresolved conversations.
 - Resize it by dragging the divider. Double-click the divider to go back to the default width.
 - Icons in color ([Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)) or minimal (GitHub style).
 - Clicking a file expands it, even if it's marked as viewed, and outlines it in blue.
@@ -33,6 +36,7 @@ It works on pull requests at `dev.azure.com/<organization>/…` and at the older
 ## Comparing updates
 
 - Pick the pull request updates to compare with checkboxes: click for one update, <kbd>Shift</kbd>+click for a range, or **All changes**.
+- **Since your last review** shows only the updates pushed after the last review you submitted from this browser. Those updates are marked **New** in the list, and a line shows where that review stopped.
 - An Azure DevOps URL that names updates (`iteration`, `base`) opens the same comparison.
 - When the author pushes new updates while you review, a banner offers **View new changes** (only what's new) or **View all changes** (the full, updated diff). It checks every minute while the tab is visible, on active pull requests, and replaces the Azure DevOps "New changes were pushed" banner.
 
@@ -55,10 +59,11 @@ It works on pull requests at `dev.azure.com/<organization>/…` and at the older
 - The status menu at the top of a thread sets any status: active, pending, resolved, won't fix, closed or by design.
 - Copy a link to a thread, or start a work item from it: the new work item form opens with the pull request, the file and the comments in its description.
 - A file link from the Overview tab opens the file and scrolls to its thread.
+- **Conversations**, in the toolbar, counts the unresolved conversations on the files of the diff and lists them, resolved ones below. Click one to go to it. The same menu hides or shows comments in the diff.
 - The arrow at the top of a thread folds it to one line: its status, the first words of the first comment and the number of comments. Resolved threads start folded, and a thread folds when you resolve it.
 - A comment written on an older update follows its line into the version you're looking at, even onto a deleted line or onto the line that replaced it, as Azure DevOps does. If that line no longer exists, the comment is listed below the file, under **Comments on lines outside this diff**. **View original diff** in the thread shows the code it was written on.
 - Start a new thread with the **+** button that shows up when you hover a line.
-- Comment on a whole file with the **+** button in its header. The thread shows at the top of the file.
+- Comment on a whole file with the **Comment** button in its header. The thread shows at the top of the file.
 - Edit and delete your own comments. Like a comment, with a counter.
 - The lines of an open thread are tinted, with a bar along the code. A thread written on part of a line highlights that part. Resolved threads leave their lines as they are.
 - Comments render the Markdown Azure DevOps does: tables, nested lists, task lists, foldable `<details>` sections and simple HTML. Tags it doesn't know, such as `List<string>` outside code, stay readable as text.
@@ -86,8 +91,10 @@ It works on pull requests at `dev.azure.com/<organization>/…` and at the older
 
 ## Reviews
 
-- **Start a review** keeps your comments pending, in a dashed **Pending** block. They're stored in your browser until you submit, and shared between tabs open on the same pull request.
-- **Review changes** publishes them all at once, with an overall comment and a vote: Approve, Approve with suggestions, Wait for author, or Reject.
+- **Start a review** keeps your comments pending, in a dashed **Draft** block that only you can see. They're stored in your browser until you submit, and shared between tabs open on the same pull request. Edit or delete one from its block.
+- **Review changes** lists them: go to one, edit it or delete it from there. A comment written on other updates than the ones shown says so, and going to it switches to those updates.
+- It publishes them all at once, with an overall comment and a vote: Approve, Approve with suggestions, Wait for author, or Reject. **Comment** publishes without voting, and the menu shows the vote you already cast.
+- The overall comment and the vote you picked are kept if the menu closes.
 - **Add single comment** publishes right away.
 - On a completed or abandoned pull request, Azure DevOps refuses votes, so only comments are offered.
 - If publishing fails partway, the panel shows what was already published and which step failed.
@@ -106,7 +113,7 @@ They work outside text fields. The gear menu lists them too.
 | Key | Action |
 |---|---|
 | <kbd>n</kbd> / <kbd>p</kbd> | Next / previous file |
-| <kbd>j</kbd> / <kbd>k</kbd> | Next / previous change |
+| <kbd>j</kbd> / <kbd>k</kbd> | Next / previous change; <kbd>Enter</kbd> then comments on that line |
 | <kbd>u</kbd> | Next unresolved thread |
 | <kbd>v</kbd> | Toggle viewed on the file; marking it goes to the next unviewed one |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search the pull request (twice for the browser's search) |

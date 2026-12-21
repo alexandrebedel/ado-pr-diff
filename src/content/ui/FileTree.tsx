@@ -4,7 +4,7 @@ import { basename, flattenTree, orderedFiles, type TreeDir, type TreeRow } from 
 import type { FileChange } from '../model/types';
 import type { IconStyle } from '../settings';
 import { fileIconName, folderIconName, iconSvg } from './fileIcons';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 import { isEditable } from './shortcuts';
 
 const STATUS_LABEL: Record<FileChange['kind'], string> = {
@@ -12,6 +12,13 @@ const STATUS_LABEL: Record<FileChange['kind'], string> = {
   edit: 'Modified',
   delete: 'Deleted',
   rename: 'Renamed',
+};
+
+const STATUS_ICON: Record<FileChange['kind'], IconName> = {
+  add: 'diffAdded',
+  edit: 'diffModified',
+  delete: 'diffRemoved',
+  rename: 'diffRenamed',
 };
 
 const ROW_HEIGHT = 32;
@@ -27,6 +34,7 @@ interface FileTreeProps {
   pane: HTMLElement | null;
   isViewed(file: FileChange): boolean;
   commented: ReadonlySet<string>;
+  unresolved: ReadonlyMap<string, number>;
   light: boolean;
   iconStyle: IconStyle;
   width: number;
@@ -225,14 +233,17 @@ export function FileTree(p: FileTreeProps) {
     const { file } = row;
     const selected = current === file.path;
     const name = basename(file.path);
+    const seen = p.isViewed(file);
+    const open = p.unresolved.get(file.path) ?? 0;
+    const facts = [file.path.slice(1), STATUS_LABEL[file.kind], seen ? 'Viewed' : '', open > 0 ? `${open} unresolved ${open > 1 ? 'conversations' : 'conversation'}` : ''];
     return (
       <button
         key={row.key}
         role="treeitem"
         aria-level={row.level + 1}
-        class={`row is-file ${file.kind}${selected ? ' cur' : ''}${p.isViewed(file) ? ' seen' : ''}`}
+        class={`row is-file ${file.kind}${selected ? ' cur' : ''}${seen ? ' seen' : ''}`}
         style={{ '--l': row.level }}
-        title={`${file.path.slice(1)} · ${STATUS_LABEL[file.kind]}`}
+        title={facts.filter(Boolean).join(' · ')}
         aria-current={selected ? 'true' : undefined}
         onClick={() => {
           pin(file.path);
@@ -241,7 +252,16 @@ export function FileTree(p: FileTreeProps) {
       >
         {fileIcon(name)}
         <span class="nm">{name}</span>
-        {p.commented.has(file.path) && <Icon name="comment" class="has-cmt" />}
+        {open > 0 ? (
+          <span class="open-cmt">
+            <Icon name="comment" />
+            {open}
+          </span>
+        ) : (
+          p.commented.has(file.path) && <Icon name="comment" class="has-cmt" />
+        )}
+        {seen && <Icon name="check" class="seen-mark" />}
+        <Icon name={STATUS_ICON[file.kind]} class={`status ${file.kind}`} />
       </button>
     );
   };

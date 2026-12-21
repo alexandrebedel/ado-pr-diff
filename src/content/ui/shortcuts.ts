@@ -1,6 +1,6 @@
 export const SHORTCUTS: Array<[string, string]> = [
   ['n / p', 'Next / previous file'],
-  ['j / k', 'Next / previous change'],
+  ['j / k', 'Next / previous change; Enter then comments on that line'],
   ['u', 'Next unresolved conversation'],
   ['v', 'Toggle viewed on the current file; marking it goes to the next unviewed one'],
   ['Ctrl+F', 'Find in this pull request'],
@@ -8,6 +8,20 @@ export const SHORTCUTS: Array<[string, string]> = [
 ];
 
 export const MARGIN = 96;
+export const LINE_EVENT = 'ado-pr-diff-line';
+const CURRENT_LINE = 'at';
+let currentLine: HTMLElement | null = null;
+
+export function markLine(row: HTMLElement | null) {
+  if (currentLine !== row) currentLine?.classList.remove(CURRENT_LINE);
+  currentLine = row;
+  row?.classList.add(CURRENT_LINE);
+}
+
+export function commentOnLine(pane: HTMLElement): boolean {
+  if (!startsOnScreen(pane, currentLine)) return false;
+  return !currentLine.dispatchEvent(new Event(LINE_EVENT, { bubbles: true, cancelable: true }));
+}
 const UNRESOLVED = '.thread[data-status="active"], .thread[data-status="pending"], .thread[data-status="unknown"]';
 const CHANGED = 'td.code.add, td.code.del';
 
