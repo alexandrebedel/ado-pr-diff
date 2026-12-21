@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isResolved, opensByDefault, threadPlace } from '../src/content/model/threads';
+import { conversations, isResolved, openCounts, opensByDefault, rangeLines, threadLines, threadPlace } from '../src/content/model/threads';
 import type { Thread, ThreadStatus } from '../src/content/model/types';
 
 describe('isResolved', () => {
@@ -64,5 +64,52 @@ describe('threadPlace', () => {
     expect(threadPlace(thread({ outdated: true }), true)).toBe('Line 4 in another update');
     expect(threadPlace(thread({ outdated: true, endLine: 6 }), true)).toBe('Lines 4–6 in another update');
     expect(threadPlace(thread({ origin: 's1' }), true)).toBe('Line 4 in another update');
+  });
+});
+
+describe('conversations', () => {
+  const thread = (id: number, path: string, status: ThreadStatus, pendingId?: string) => ({ id, path, status, pendingId }) as unknown as Thread;
+  const byPath = new Map([
+    ['/b.cs', [thread(1, '/b.cs', 'fixed'), thread(2, '/b.cs', 'active')]],
+    ['/a.cs', [thread(3, '/a.cs', 'pending'), thread(4, '/a.cs', 'active', 'draft')]],
+    ['/hidden.cs', [thread(5, '/hidden.cs', 'active')]],
+  ]);
+
+  it('splits the threads of the listed files, in the order of the files', () => {
+    const talk = conversations(['/a.cs', '/b.cs', '/none.cs'], byPath);
+    expect(talk.open.map((item) => item.id)).toEqual([3, 2]);
+    expect(talk.resolved.map((item) => item.id)).toEqual([1]);
+  });
+
+  it('counts the open conversations of each file', () => {
+    const talk = conversations(['/a.cs', '/b.cs', '/hidden.cs'], byPath);
+    expect([...openCounts(talk.open)]).toEqual([
+      ['/a.cs', 1],
+      ['/b.cs', 1],
+      ['/hidden.cs', 1],
+    ]);
+    expect(openCounts([]).size).toBe(0);
+  });
+});
+
+describe('threadLines', () => {
+  const thread = (over: Partial<Thread>) => ({ side: 'right', line: 4, endLine: 4, endOffset: 8, ...over }) as Thread;
+
+  it('names the lines a conversation sits on', () => {
+    expect(threadLines(thread({}))).toBe('line 4');
+    expect(threadLines(thread({ endLine: 6 }))).toBe('lines 4–6');
+    expect(threadLines(thread({ endLine: 6, endOffset: 1 }))).toBe('lines 4–5');
+    expect(threadLines(thread({ side: 'file', line: 0, endLine: 0 }))).toBe('whole file');
+  });
+});
+
+describe('rangeLines', () => {
+  const range = (line: number, endLine: number, endOffset: number) => ({ side: 'right' as const, start: { line, offset: 1 }, end: { line: endLine, offset: endOffset } });
+
+  it('names the lines of a pending comment, without the line it only touches', () => {
+    expect(rangeLines(range(9, 9, 20))).toBe('line 9');
+    expect(rangeLines(range(9, 12, 20))).toBe('lines 9–12');
+    expect(rangeLines(range(9, 12, 1))).toBe('lines 9–11');
+    expect(rangeLines(range(9, 10, 1))).toBe('line 9');
   });
 });

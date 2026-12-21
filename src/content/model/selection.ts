@@ -23,6 +23,15 @@ export function rangeLabel(range: UpdateRange, last: number): string {
   return `Updates ${range.from}–${range.to}`;
 }
 
+export function sinceReview(last: number, reviewed: number | null): UpdateRange | null {
+  if (reviewed === null || reviewed < 1 || reviewed >= last) return null;
+  return { from: reviewed + 1, to: last };
+}
+
+export function sameRange(a: UpdateRange, b: UpdateRange | null): boolean {
+  return !!b && a.from === b.from && a.to === b.to;
+}
+
 export interface Anchor {
   text: string;
   start: number;

@@ -9,6 +9,8 @@ import {
   rangeLabel,
   rangesByLine,
   resolveTarget,
+  sameRange,
+  sinceReview,
   targetRange,
   targetRanges,
   targetText,
@@ -184,5 +186,27 @@ describe('comment targets', () => {
     const target = lineTarget(lines, added, 'right');
     expect(targetText(lines, target)).toBe(lines[added].text);
     expect(targetRanges(lines, target).size).toBe(0);
+  });
+});
+
+describe('sinceReview', () => {
+  it('covers the updates pushed after the last review', () => {
+    expect(sinceReview(5, 2)).toEqual({ from: 3, to: 5 });
+    expect(sinceReview(5, 4)).toEqual({ from: 5, to: 5 });
+  });
+
+  it('has nothing to show without a review, or when nothing was pushed since', () => {
+    expect(sinceReview(5, null)).toBeNull();
+    expect(sinceReview(5, 5)).toBeNull();
+    expect(sinceReview(5, 7)).toBeNull();
+    expect(sinceReview(5, 0)).toBeNull();
+  });
+});
+
+describe('sameRange', () => {
+  it('compares two ranges of updates', () => {
+    expect(sameRange({ from: 3, to: 5 }, { from: 3, to: 5 })).toBe(true);
+    expect(sameRange({ from: 3, to: 5 }, { from: 2, to: 5 })).toBe(false);
+    expect(sameRange({ from: 3, to: 5 }, null)).toBe(false);
   });
 });
