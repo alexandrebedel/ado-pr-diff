@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { threadLink } from '../src/content/model/links';
 import { creatableTypes, workItemDraft, workItemUrl } from '../src/content/model/workItems';
 
-const route = { org: 'org', project: 'Project%20One', repo: 'repo', prId: 7, tab: 'files', path: null, comparison: null, line: null, discussion: null };
+const route = { origin: 'https://dev.azure.com', base: '/org', org: 'org', project: 'Project%20One', repo: 'repo', prId: 7, tab: 'files', path: null, comparison: null, line: null, discussion: null };
 
 describe('conversation links', () => {
   it('points to the conversation in the Files tab', () => {

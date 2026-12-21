@@ -416,7 +416,7 @@ function FileViewImpl(p: FileViewProps) {
     if (section && root && reading) holdScroll(root, () => lineNear(section, reading.index, reading.margin));
   };
 
-  const fileUrl = `/${p.route.org}/${p.route.project}/_git/${p.route.repo}?path=${encodeURIComponent(p.file.path)}&version=GB${encodeURIComponent(p.pr.sourceBranch)}&_a=contents`;
+  const fileUrl = `${p.route.base}/${p.route.project}/_git/${p.route.repo}?path=${encodeURIComponent(p.file.path)}&version=GB${encodeURIComponent(p.pr.sourceBranch)}&_a=contents`;
 
   return (
     <section class={`file${open ? '' : ' closed'}${p.focused ? ' focused' : ''}`} data-path={p.file.path} ref={ref} hidden={p.hidden}>

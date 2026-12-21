@@ -28,6 +28,7 @@ describe('attachment images', () => {
     expect(isAttachmentUrl(`${base}/../../../../../../o/_signout`)).toBe(false);
     expect(isAttachmentUrl(`${base}/a%2f..%2fx.png`)).toBe(false);
     expect(isAttachmentUrl(`${base}/shot.png?x=1`)).toBe(false);
+    expect(isAttachmentUrl('https://contoso.visualstudio.com/p/_apis/git/repositories/r/pullRequests/1/attachments/a.png')).toBe(true);
     expect(isAttachmentUrl('https://evil.example/o/p/_apis/git/repositories/r/pullRequests/1/attachments/a.png')).toBe(false);
   });
 });

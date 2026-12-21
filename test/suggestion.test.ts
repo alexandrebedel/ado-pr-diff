@@ -78,7 +78,7 @@ describe('placeSuggestion', () => {
   });
 });
 
-const route = { org: 'contoso', project: 'Shop', repo: 'shop', prId: 42, tab: 'files', path: null, comparison: null, line: null, discussion: null };
+const route = { origin: 'https://dev.azure.com', base: '/contoso', org: 'contoso', project: 'Shop', repo: 'shop', prId: 42, tab: 'files', path: null, comparison: null, line: null, discussion: null };
 
 describe('suggestions of a moved thread', () => {
   const OLD = 'b'.repeat(40);

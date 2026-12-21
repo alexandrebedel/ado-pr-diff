@@ -43,7 +43,7 @@ export function lineLink(route: PrRoute, comparison: Comparison, path: string, s
 }
 
 export function pullRequestLink(route: PrRoute): string {
-  return `https://dev.azure.com/${route.org}/${route.project}/_git/${route.repo}/pullrequest/${route.prId}`;
+  return `${route.origin}${route.base}/${route.project}/_git/${route.repo}/pullrequest/${route.prId}`;
 }
 
 export function threadLink(route: PrRoute, path: string, threadId: number): string {

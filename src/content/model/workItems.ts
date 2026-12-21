@@ -74,7 +74,7 @@ export function workItemDraft(
 }
 
 export function workItemUrl(route: PrRoute, type: string, draft: WorkItemDraft): string {
-  return `https://dev.azure.com/${route.org}/${route.project}/_workitems/create/${encodeURIComponent(type)}?${draftQuery(draft)}`;
+  return `${route.origin}${route.base}/${route.project}/_workitems/create/${encodeURIComponent(type)}?${draftQuery(draft)}`;
 }
 
 function draftQuery(draft: WorkItemDraft): string {

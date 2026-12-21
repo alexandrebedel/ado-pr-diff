@@ -1,4 +1,5 @@
 import MarkdownIt, { type Token } from 'markdown-it';
+import { isAzureOrigin } from '../ado/hosts';
 
 export type Align = 'left' | 'center' | 'right';
 
@@ -130,13 +131,13 @@ const IMPLIED_ENDS = new Map<string, { ends: string[]; within: string[] }>([
   ['th', { ends: ['td', 'th'], within: ['tr', 'table'] }],
 ]);
 
-const ATTACHMENT_PATH = /^\/[^/]+\/[^/]+\/_apis\/git\/repositories\/[^/]+\/pullRequests\/\d+\/attachments\/[^/]+$/i;
+const ATTACHMENT_PATH = /^(?:\/[^/]+){1,2}\/_apis\/git\/repositories\/[^/]+\/pullRequests\/\d+\/attachments\/[^/]+$/i;
 
 export function isAttachmentUrl(src: string): boolean {
   if (/[\\]|%2f|%5c|%2e/i.test(src)) return false;
   try {
     const url = new URL(src);
-    return url.origin === 'https://dev.azure.com' && !url.search && !url.hash && ATTACHMENT_PATH.test(url.pathname);
+    return isAzureOrigin(url.origin) && !url.search && !url.hash && ATTACHMENT_PATH.test(url.pathname);
   } catch {
     return false;
   }
