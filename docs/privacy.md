@@ -19,8 +19,9 @@ Only what you do in the view: comments, replies, likes, votes, review submission
 | What | How long |
 |---|---|
 | Display preferences (layout, filters, file tree) | Until you uninstall |
-| Comment drafts | 7 days, 100 drafts at most |
+| Comment drafts, including the overall comment and the vote of a review being written | 7 days, 100 drafts at most |
 | Comments of a review in progress | Until you submit or discard the review |
+| The update each pull request was on when you last submitted a review | Until you uninstall, 300 pull requests at most |
 | File contents, only if you turn on the [file cache](cache.md) (off by default) | 7, 14 or 30 days without use, 100 MB at most |
 
 This data stays in the extension's storage in your browser profile and is never sent anywhere. Uninstalling the extension deletes it.
