@@ -3,7 +3,7 @@ import { deleteDraft, getDraft, setDraft } from '../drafts';
 import { excerpt } from '../model/markdown';
 import { decodeMentions } from '../model/mentions';
 import { rangeLabel } from '../model/selection';
-import { rangeLines } from '../model/threads';
+import { pendingPlace } from '../model/threads';
 import { basename, dirname } from '../model/tree';
 import type { Comparison, PendingComment, Person, PullRequest, Vote } from '../model/types';
 import { errorMessage } from '../util';
@@ -28,6 +28,7 @@ interface ReviewPanelProps {
   onPostSummary(content: string): Promise<void>;
   onVote(vote: Vote): Promise<void>;
   onDiscard(): void;
+  undo: { text: string; run(): void } | null;
   onSubmitted(): void;
 }
 
@@ -96,7 +97,7 @@ function PendingRow({ item, draftKey, elsewhere, busy, onOpen, onEdit, onRemove,
             {folder && <span class="slash">/</span>}
             <b>{markHidden(basename(item.path))}</b>
           </span>
-          <span class="pending-line">· {rangeLines(item.range)}</span>
+          <span class="pending-line">· {pendingPlace(item)}</span>
         </button>
         {!editing && (
           <button class="ghost" title="Edit this pending comment" aria-label="Edit this pending comment" disabled={busy} onClick={() => setEditing(true)}>
@@ -216,7 +217,8 @@ export function ReviewPanel(p: ReviewPanelProps) {
     }
   };
 
-  const shown = (item: PendingComment) => !!p.comparison && item.comparison.base === p.comparison.base && item.comparison.target === p.comparison.target;
+  const shown = (item: PendingComment) =>
+    !!item.reply || (!!p.comparison && item.comparison.base === p.comparison.base && item.comparison.target === p.comparison.target);
 
   const renderChoice = (item: (typeof CHOICES)[number]) => (
     <label key={item.label} class="menu-item">
@@ -243,8 +245,22 @@ export function ReviewPanel(p: ReviewPanelProps) {
         Pending comments <span class="counter">{count}</span>
         {count > 0 && <span class="menu-note">· kept in this browser until you submit</span>}
       </p>
+      {p.undo && (
+        <p class="menu-hint pending-undo" role="status">
+          {p.undo.text}
+          <button
+            class="link"
+            disabled={busy}
+            onClick={(event) => {
+              if (event.isTrusted) p.undo?.run();
+            }}
+          >
+            Undo
+          </button>
+        </p>
+      )}
       {count === 0 ? (
-        <p class="menu-hint">None yet. “Start a review” on a line keeps the comment here until you submit.</p>
+        <p class="menu-hint">None yet. “Start a review” on a line keeps the comment here until you submit. Replies and file comments then join it.</p>
       ) : (
         <ul class="pending-list">
           {p.pending.map((item) => (

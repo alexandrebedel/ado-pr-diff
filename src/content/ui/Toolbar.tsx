@@ -51,6 +51,7 @@ interface ToolbarProps {
   onPostSummary(content: string): Promise<void>;
   onVote(vote: Vote): Promise<void>;
   onDiscardReview(): void;
+  undo: { text: string; run(): void } | null;
   onExit(): void;
 }
 
@@ -261,6 +262,7 @@ export function Toolbar(p: ToolbarProps) {
             onPostSummary={p.onPostSummary}
             onVote={p.onVote}
             onDiscard={p.onDiscardReview}
+            undo={p.undo}
             onSubmitted={p.onReviewed}
           />
         )}

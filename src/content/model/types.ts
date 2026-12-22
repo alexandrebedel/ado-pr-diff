@@ -113,12 +113,19 @@ export interface Thread {
   written?: Thread;
   /** Its lines no longer exist in the displayed versions. */
   outdated?: boolean;
+  drafts?: PendingComment[];
+}
+
+export interface PendingReply {
+  thread: number;
+  parent: number;
 }
 
 export interface PendingComment {
   id: string;
   path: string;
-  range: CommentRange;
+  range: CommentRange | null;
+  reply?: PendingReply;
   content: string;
   mentions: Record<string, string>;
   changeTrackingId: number;
