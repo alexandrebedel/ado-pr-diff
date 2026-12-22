@@ -60,7 +60,7 @@ It works on pull requests at `dev.azure.com/<organization>/…` and at the older
 - Copy a link to a thread, or start a work item from it: the new work item form opens with the pull request, the file and the comments in its description.
 - A file link from the Overview tab opens the file and scrolls to its thread.
 - **Conversations**, in the toolbar, counts the unresolved conversations on the files of the diff and lists them, resolved ones below. Click one to go to it. The same menu hides or shows comments in the diff.
-- The comment counter in a file's header hides the comments of that file. It then reads **hidden** until you click it again.
+- The comment counter in a file's header hides the comments of that file. It then reads **hidden** until you click it again, and <kbd>u</kbd> stops on that file instead of on its threads.
 - The arrow at the top of a thread folds it to one line: its status, the first words of the first comment and the number of comments. Resolved threads start folded, and a thread folds when you resolve it.
 - A comment written on an older update follows its line into the version you're looking at, even onto a deleted line or onto the line that replaced it, as Azure DevOps does. If that line no longer exists, the comment is listed below the file, under **Comments on lines outside this diff**. **View original diff** in the thread shows the code it was written on.
 - Start a new thread with the **+** button that shows up when you hover a line.
@@ -115,7 +115,7 @@ They work outside text fields. The gear menu lists them too.
 |---|---|
 | <kbd>n</kbd> / <kbd>p</kbd> | Next / previous file |
 | <kbd>j</kbd> / <kbd>k</kbd> | Next / previous change; <kbd>Enter</kbd> then comments on that line |
-| <kbd>u</kbd> | Next unresolved thread; shows the comments again if they were hidden |
+| <kbd>u</kbd> | Next unresolved thread; unfolds its file and shows the comments again if they were hidden |
 | <kbd>v</kbd> | Toggle viewed on the file; marking it goes to the next unviewed one |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search the pull request (twice for the browser's search) |
 | <kbd>Esc</kbd> | Close, or clear the line highlight |
