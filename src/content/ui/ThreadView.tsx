@@ -5,7 +5,7 @@ import { excerpt } from '../model/markdown';
 import { decodeMentions } from '../model/mentions';
 import type { Anchor } from '../model/selection';
 import { isResolved, opensByDefault, threadPlace } from '../model/threads';
-import type { Comment, Person, Thread, ThreadStatus } from '../model/types';
+import type { Comment, PendingComment, Person, Thread, ThreadStatus } from '../model/types';
 import type { WorkItemType } from '../model/workItems';
 import { errorMessage, formatDate, timeAgo } from '../util';
 import { useMentionNames } from './context';
@@ -99,6 +99,9 @@ interface ThreadViewProps extends ThreadActions {
   onSearchPeople(query: string): Promise<Person[]>;
   onDiscard?(): void;
   onRevise?(content: string, mentions: Record<string, string>): void;
+  onReviewReply?(content: string, mentions: Record<string, string>): void;
+  onDiscardReply?(id: string): void;
+  onReviseReply?(id: string, content: string, mentions: Record<string, string>): void;
   me: string | null;
 }
 
@@ -276,6 +279,70 @@ function DraftThread({ thread, anchor, language, draftScope, onDiscard, onRevise
   );
 }
 
+function DraftReply({ item, anchor, language, draftScope, onUpload, onSearchPeople, onDiscardReply, onReviseReply }: ThreadViewProps & { item: PendingComment }) {
+  const names = useMentionNames(item.mentions);
+  const draftKey = `${draftScope}|pending:${item.id}`;
+  const [editing, setEditing] = useState(() => !!onReviseReply && !!getDraft(draftKey));
+  const initial = useMemo(() => decodeMentions(item.content, names), [item.content, names]);
+
+  return (
+    <article class="cmt draft" data-draft={item.id}>
+      <span class="cmt-rail">
+        <span class="av">
+          <Icon name="issueDraft" />
+        </span>
+      </span>
+      <div class="cmt-main">
+        <p class="who">
+          <b>Draft reply</b>
+          <span class="when">Only you can see it until you submit your review</span>
+          <span class="cmt-actions">
+            {onReviseReply && !editing && (
+              <button class="ghost kept" title="Edit this draft reply" aria-label="Edit this draft reply" onClick={() => setEditing(true)}>
+                <Icon name="pencil" />
+              </button>
+            )}
+            <button
+              class="ghost kept"
+              title="Delete this draft reply"
+              aria-label="Delete this draft reply"
+              onClick={(event) => {
+                if (!event.isTrusted) return;
+                deleteDraft(draftKey);
+                onDiscardReply?.(item.id);
+              }}
+            >
+              <Icon name="trash" />
+            </button>
+          </span>
+        </p>
+        {editing && onReviseReply ? (
+          <MarkdownEditor
+            placeholder="Edit reply"
+            submitLabel="Save"
+            autoFocus
+            draftKey={draftKey}
+            initialText={initial.text}
+            initialPeople={initial.people}
+            mentions={names}
+            anchor={anchor}
+            language={language}
+            onUpload={onUpload}
+            onSearchPeople={onSearchPeople}
+            onSubmit={async (content, mentions) => {
+              onReviseReply(item.id, content, mentions);
+              setEditing(false);
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        ) : (
+          <Markdown source={item.content} mentions={names} language={language} anchor={anchor} />
+        )}
+      </div>
+    </article>
+  );
+}
+
 function CopyLink({ link }: { link: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
@@ -372,7 +439,7 @@ function Excerpt({ source, mentions }: { source: string; mentions: Record<string
 }
 
 function PostedThread(props: ThreadViewProps) {
-  const { thread, anchor, detached = false, source, language, draftScope, onUpload, onSearchPeople, onReply, onStatus } = props;
+  const { thread, anchor, detached = false, source, language, draftScope, onUpload, onSearchPeople, onReply, onStatus, onReviewReply } = props;
   const resolved = isResolved(thread.status);
   const stateKey = (done: boolean) => `${draftScope}|${thread.id}|${done ? 'resolved' : 'active'}`;
   const openKey = stateKey(resolved);
@@ -521,11 +588,14 @@ function PostedThread(props: ThreadViewProps) {
       {thread.comments.map((comment) => (
         <CommentItem key={comment.id} {...props} comment={comment} />
       ))}
+      {thread.drafts?.map((item) => (
+        <DraftReply key={item.id} {...props} item={item} />
+      ))}
       <div class={`foot${replying ? ' replying' : ''}`}>
         {replying ? (
           <MarkdownEditor
             placeholder="Reply…"
-            submitLabel="Reply"
+            submitLabel={onReviewReply ? 'Add review comment' : 'Reply'}
             autoFocus={focusReply.current}
             draftKey={replyKey}
             anchor={anchor}
@@ -533,16 +603,17 @@ function PostedThread(props: ThreadViewProps) {
             onUpload={onUpload}
             onSearchPeople={onSearchPeople}
             mentions={names}
-            onSubmit={async (content) => {
-              await onReply(content);
+            onSubmit={async (content, mentions) => {
+              if (onReviewReply) onReviewReply(content, mentions);
+              else await onReply(content);
               setReplying(false);
             }}
-            secondaryLabel={resolved ? undefined : 'Reply and resolve'}
+            secondaryLabel={onReviewReply ? 'Add single comment' : resolved ? undefined : 'Reply and resolve'}
             onSecondary={async (content) => {
               const focused = hasFocus();
               await onReply(content);
               setReplying(false);
-              void changeStatus('fixed', focused);
+              if (!onReviewReply) void changeStatus('fixed', focused);
             }}
             onCancel={() => setReplying(false)}
           />

@@ -68,6 +68,19 @@ describe('pending review storage', () => {
     expect(store.has('pendingReviews')).toBe(false);
   });
 
+  it('keeps replies and whole file comments, and drops a reply without its thread', async () => {
+    const reply: PendingComment = { ...comment('reply', 1), range: null, reply: { thread: 12, parent: 1 } };
+    const whole: PendingComment = { ...comment('whole', 2), range: null };
+    await storePending(PR, reply);
+    await storePending(PR, whole);
+    store.set(`pending|${PR}|broken`, { ...comment('broken', 3), range: null, reply: { thread: 'x', parent: 1 } });
+    store.set(`pending|${PR}|both`, { ...comment('both', 4), reply: { thread: 12, parent: 1 } });
+    const stored = await loadPending(PR);
+    expect(stored.map((item) => item.id)).toEqual(['reply', 'whole']);
+    expect(stored[0].reply).toEqual({ thread: 12, parent: 1 });
+    expect(stored[1].range).toBeNull();
+  });
+
   it('tells a tab when another one changes its pull request', async () => {
     const seen: string[] = [];
     const stop = watchPending(PR, () => seen.push('changed'));

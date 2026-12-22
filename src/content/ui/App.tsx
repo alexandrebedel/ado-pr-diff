@@ -7,7 +7,7 @@ import { diskCache, maintainDiskCache } from '../cache';
 import { watchNativeNewChanges } from '../early';
 import { failureCode, failureHint, type Failure } from '../model/failure';
 import { hiddenViewedCount, searchedFiles, shownFiles, withForced } from '../model/filters';
-import { conversations, isResolved, openCounts } from '../model/threads';
+import { conversations, isResolved, keepUnchanged, openCounts } from '../model/threads';
 import { buildTree } from '../model/tree';
 import { viewedJump } from '../model/viewed';
 import type {
@@ -20,6 +20,7 @@ import type {
   Iteration,
   LineSpan,
   PendingComment,
+  PendingReply,
   PrRoute,
   PullRequest,
   Thread,
@@ -67,6 +68,7 @@ import { Toolbar, type ExtensionCount } from './Toolbar';
 const NO_THREADS: Thread[] = [];
 const NO_ISSUES: BuildIssue[] = [];
 const BUILD_REFRESH_MS = 60_000;
+const THREADS_REFRESH_MS = 60_000;
 const UPDATE_CHECK_MS = 60_000;
 const UPDATE_GAP_MS = 30_000;
 const COMMIT_SETTLE_MS = 3000;
@@ -128,15 +130,16 @@ const FILE_STEP = 12;
 const STATS_FLUSH_MS = 120;
 
 function pendingThread(item: PendingComment, index: number): Thread {
+  const { range } = item;
   return {
     id: -1 - index,
     status: 'active',
     path: item.path,
-    side: item.range.side,
-    line: item.range.start.line,
-    startOffset: item.range.start.offset,
-    endLine: item.range.end.line,
-    endOffset: item.range.end.offset,
+    side: range?.side ?? 'file',
+    line: range?.start.line ?? 0,
+    startOffset: range?.start.offset ?? 0,
+    endLine: range?.end.line ?? 0,
+    endOffset: range?.end.offset ?? 0,
     comments: [
       { id: 1, parentId: 0, author: 'You', authorId: '', avatarUrl: null, content: item.content, date: new Date(item.created).toISOString(), likes: [], likedBy: [] },
     ],
@@ -162,6 +165,8 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const comparisonRef = useRef(comparison);
   comparisonRef.current = comparison;
   const [files, setFiles] = useState<FileChange[] | null>(null);
+  const filesRef = useRef(files);
+  filesRef.current = files;
   const [stats, setStats] = useState<Map<string, DiffStat>>(() => new Map());
   const [threads, setThreads] = useState<Thread[]>([]);
   const [threadsState, setThreadsState] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -170,6 +175,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const [attempt, setAttempt] = useState(0);
   const [reload, setReload] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [undo, setUndo] = useState<{ text: string; run(): void } | null>(null);
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   const [cast, setCast] = useState<number | null>(null);
   const jump = useRef<{ path: string; thread: number } | null>(null);
@@ -429,14 +435,27 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const pendingThreads = useMemo(
     () =>
       pending.flatMap((item, index) =>
-        comparison && item.comparison.base === comparison.base && item.comparison.target === comparison.target ? [pendingThread(item, index)] : [],
+        !item.reply && comparison && item.comparison.base === comparison.base && item.comparison.target === comparison.target ? [pendingThread(item, index)] : [],
       ),
     [pending, comparison],
   );
 
+  const repliesByThread = useMemo(() => {
+    const map = new Map<number, PendingComment[]>();
+    for (const item of pending) {
+      if (!item.reply) continue;
+      const list = map.get(item.reply.thread);
+      if (list) list.push(item);
+      else map.set(item.reply.thread, [item]);
+    }
+    return map;
+  }, [pending]);
+
   const threadsByPath = useMemo(() => {
     const map = new Map<string, Thread[]>();
-    for (const thread of [...threads, ...pendingThreads]) {
+    for (const posted of [...threads, ...pendingThreads]) {
+      const drafts = repliesByThread.get(posted.id);
+      const thread = drafts ? { ...posted, drafts } : posted;
       const list = map.get(thread.path);
       if (list) list.push(thread);
       else map.set(thread.path, [thread]);
@@ -447,7 +466,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     }
     previousThreads.current = map;
     return map;
-  }, [threads, pendingThreads]);
+  }, [threads, pendingThreads, repliesByThread]);
 
   const commented = useMemo(() => new Set(threadsByPath.keys()), [threadsByPath]);
   const talk = useMemo(() => conversations((files ?? []).map((file) => file.path), threadsByPath), [files, threadsByPath]);
@@ -617,33 +636,58 @@ export function App({ route, session, theme, onExit }: AppProps) {
     [toggleViewed, goToFile],
   );
 
+  const threadEdits = useRef(0);
   const addThread = useCallback(
     (thread: Thread) => {
+      threadEdits.current++;
       session.forget('threads');
-      setThreads((previous) => [...previous, thread]);
+      setThreads((previous) => [...previous.filter((item) => item.id !== thread.id), thread]);
     },
     [session],
   );
   const updateThread = useCallback(
     (id: number, update: (thread: Thread) => Thread) => {
+      threadEdits.current++;
       session.forget('threads');
       setThreads((previous) => previous.map((item) => (item.id === id ? update(item) : item)).filter((item) => item.comments.length > 0));
     },
     [session],
   );
 
+  const reloadThreadsRef = useRef<() => void>(() => undefined);
   const reloadThreads = useCallback(() => {
     const at = comparisonRef.current;
     if (!at) return;
+    const edits = threadEdits.current;
     session.forget('threads');
     session.threads(at).then(
       (list) => {
         const now = comparisonRef.current;
-        if (now && now.base === at.base && now.target === at.target) setThreads(list);
+        if (!now || now.base !== at.base || now.target !== at.target) return;
+        if (edits !== threadEdits.current) reloadThreadsRef.current();
+        else setThreads((previous) => keepUnchanged(previous, list));
       },
       () => undefined,
     );
   }, [session]);
+  reloadThreadsRef.current = reloadThreads;
+
+  const threadsLoaded = threadsState === 'ready';
+  useEffect(() => {
+    if (!threadsLoaded) return;
+    let last = Date.now();
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < THREADS_REFRESH_MS) return;
+      last = Date.now();
+      reloadThreads();
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [threadsLoaded, comparison, reloadThreads]);
 
   useEffect(() => {
     let alive = true;
@@ -664,10 +708,11 @@ export function App({ route, session, theme, onExit }: AppProps) {
   }, [prKey]);
 
   const addPending = useCallback(
-    (file: FileChange, at: Comparison, range: CommentRange, content: string, mentions: Record<string, string>) => {
+    (file: FileChange, at: Comparison, range: CommentRange | null, content: string, mentions: Record<string, string>, reply?: PendingReply) => {
       if (pendingRef.current.length >= MAX_PENDING) throw new Error(`A review holds at most ${MAX_PENDING} pending comments. Submit or discard some first.`);
       const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-      const item: PendingComment = { id, path: file.path, range, content, mentions, changeTrackingId: file.changeTrackingId, comparison: at, created: Date.now() };
+      const place = reply ? { range: null, reply } : { range };
+      const item: PendingComment = { id, path: file.path, ...place, content, mentions, changeTrackingId: file.changeTrackingId, comparison: at, created: Date.now() };
       setPending((list) => [...list, item]);
       storePending(prKey, item).catch((e) => warn(`Could not keep the pending comment in this browser: ${errorMessage(e)}`));
     },
@@ -701,9 +746,10 @@ export function App({ route, session, theme, onExit }: AppProps) {
 
   const openPending = useCallback(
     (item: PendingComment) => {
-      const thread = -1 - pendingRef.current.findIndex((entry) => entry.id === item.id);
+      const thread = item.reply?.thread ?? -1 - pendingRef.current.findIndex((entry) => entry.id === item.id);
       const shown = comparisonRef.current;
-      if (shown && shown.base === item.comparison.base && shown.target === item.comparison.target) {
+      const written = !!shown && shown.base === item.comparison.base && shown.target === item.comparison.target;
+      if (written || (item.reply && filesRef.current?.some((file) => file.path === item.path))) {
         openThread(item.path, thread);
         return;
       }
@@ -727,19 +773,35 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const upload = useCallback((file: File) => client.uploadAttachment(file), [client]);
   const searchPeople = useCallback((query: string) => client.searchPeople(query), [client]);
 
-  const discardPending = useCallback(
-    (id: string) => {
-      setPending((list) => list.filter((item) => item.id !== id));
-      removePending(prKey, [id]).catch(() => undefined);
+  const restorePending = useCallback(
+    (items: PendingComment[]) => {
+      const ids = new Set(items.map((item) => item.id));
+      setPending((list) => [...list.filter((entry) => !ids.has(entry.id)), ...items].sort((a, b) => a.created - b.created));
+      for (const item of items) storePending(prKey, item).catch((e) => warn(`Could not keep the pending comment in this browser: ${errorMessage(e)}`));
     },
-    [prKey],
+    [prKey, warn],
   );
 
-  const discardReview = useCallback(() => {
-    const ids = pendingRef.current.map((item) => item.id);
-    setPending([]);
-    removePending(prKey, ids).catch(() => undefined);
-  }, [prKey]);
+  const dropPending = useCallback(
+    (items: PendingComment[]) => {
+      if (items.length === 0) return;
+      const ids = new Set(items.map((item) => item.id));
+      setPending((list) => list.filter((item) => !ids.has(item.id)));
+      removePending(prKey, [...ids]).catch(() => undefined);
+      setUndo({
+        text: items.length > 1 ? `${items.length} pending comments deleted.` : 'Pending comment deleted.',
+        run: () => {
+          setUndo(null);
+          restorePending(items);
+        },
+      });
+    },
+    [prKey, restorePending],
+  );
+
+  const discardPending = useCallback((id: string) => dropPending(pendingRef.current.filter((item) => item.id === id)), [dropPending]);
+
+  const discardReview = useCallback(() => dropPending(pendingRef.current), [dropPending]);
 
   const postReviewComments = useCallback(
     async (progress: (done: number, total: number) => void) => {
@@ -747,24 +809,25 @@ export function App({ route, session, theme, onExit }: AppProps) {
       let done = 0;
       let elsewhere = false;
       for (const item of queue) {
-        const thread = await client.createThread({
-          path: item.path,
-          range: item.range,
-          content: item.content,
-          changeTrackingId: item.changeTrackingId,
-          comparison: item.comparison,
-        });
+        const { reply, range } = item;
+        const comment = reply ? await client.reply(reply.thread, reply.parent, item.content) : null;
+        const thread = reply
+          ? null
+          : range
+            ? await client.createThread({ path: item.path, range, content: item.content, changeTrackingId: item.changeTrackingId, comparison: item.comparison })
+            : await client.createFileThread(item.path, item.content, item.changeTrackingId, item.comparison);
         remember(item.mentions);
         setPending((list) => list.filter((entry) => entry.id !== item.id));
         await removePending(prKey, [item.id]).catch(() => undefined);
         const shown = comparisonRef.current;
-        if (!shown || shown.base !== item.comparison.base || shown.target !== item.comparison.target) elsewhere = true;
+        if (reply && comment) updateThread(reply.thread, (current) => ({ ...current, comments: [...current.comments.filter((entry) => entry.id !== comment.id), comment] }));
+        else if (!shown || shown.base !== item.comparison.base || shown.target !== item.comparison.target) elsewhere = true;
         else if (thread) addThread(thread);
         progress(++done, queue.length);
       }
       if (elsewhere) reloadThreads();
     },
-    [client, addThread, remember, prKey, reloadThreads],
+    [client, addThread, updateThread, remember, prKey, reloadThreads],
   );
 
   const postSummary = useCallback(
@@ -1307,6 +1370,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
           onPostSummary={postSummary}
           onVote={castVote}
           onDiscardReview={discardReview}
+          undo={undo}
           deleted={totals.deleted}
           onExit={onExit}
         />
@@ -1334,6 +1398,23 @@ export function App({ route, session, theme, onExit }: AppProps) {
               </button>
             )}
             <button class="link" onClick={() => setNotice(null)}>
+              Dismiss
+            </button>
+          </div>
+        )}
+        {undo && (
+          <div class="flash is-info" role="status">
+            <Icon name="info" />
+            <span>{undo.text}</span>
+            <button
+              class="link"
+              onClick={(event) => {
+                if (event.isTrusted) undo.run();
+              }}
+            >
+              Undo
+            </button>
+            <button class="link" onClick={() => setUndo(null)}>
               Dismiss
             </button>
           </div>

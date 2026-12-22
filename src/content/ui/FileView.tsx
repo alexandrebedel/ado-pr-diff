@@ -9,7 +9,7 @@ import { languageFor } from '../model/highlight';
 import { isImage } from '../model/images';
 import { isResolved } from '../model/threads';
 import { basename, dirname } from '../model/tree';
-import type { BuildIssue, ChangeKind, CommentRange, Comparison, DiffStat, FileChange, LineSpan, PrRoute, PullRequest, Thread } from '../model/types';
+import type { BuildIssue, ChangeKind, CommentRange, Comparison, DiffStat, FileChange, LineSpan, PendingReply, PrRoute, PullRequest, Thread } from '../model/types';
 import { NEAR, VISIBLE } from '../scheduler';
 import { errorMessage } from '../util';
 import { checkBudget, trackBody, type Body } from './budget';
@@ -53,7 +53,7 @@ interface FileViewProps {
   onThreadUpdated(id: number, update: (thread: Thread) => Thread): void;
   onCommitted(): void;
   reviewing: boolean;
-  onReview(file: FileChange, comparison: Comparison, range: CommentRange, content: string, mentions: Record<string, string>): void;
+  onReview(file: FileChange, comparison: Comparison, range: CommentRange | null, content: string, mentions: Record<string, string>, reply?: PendingReply): void;
   onDiscardPending(id: string): void;
   onRevisePending(id: string, content: string, mentions: Record<string, string>): void;
   query: string;
@@ -260,6 +260,11 @@ function FileViewImpl(p: FileViewProps) {
     [p.client, p.file, p.comparison, p.onThreadAdded],
   );
 
+  const createFileThread = async (content: string) => {
+    const thread = await p.client.createFileThread(p.file.path, content, p.file.changeTrackingId, p.comparison);
+    if (thread) p.onThreadAdded(thread);
+  };
+
   const renderThread = useCallback(
     (thread: Thread, context: ThreadContext) => (
       <ErrorBoundary key={thread.id} fallback={() => <p class="note error">Could not display this conversation.</p>}>
@@ -277,6 +282,13 @@ function FileViewImpl(p: FileViewProps) {
               onSearchPeople={searchPeople}
               onDiscard={thread.pendingId ? () => p.onDiscardPending(thread.pendingId ?? '') : undefined}
               onRevise={thread.pendingId ? (content, mentions) => p.onRevisePending(thread.pendingId ?? '', content, mentions) : undefined}
+              onReviewReply={
+                p.reviewing && !thread.pendingId
+                  ? (content, mentions) => p.onReview(p.file, p.comparison, null, content, mentions, { thread: thread.id, parent: thread.comments[0]?.id ?? 1 })
+                  : undefined
+              }
+              onDiscardReply={p.onDiscardPending}
+              onReviseReply={p.onRevisePending}
               me={p.me}
               {...threadActions(thread, {
                 session: p.session,
@@ -291,7 +303,25 @@ function FileViewImpl(p: FileViewProps) {
         </WrittenCode>
       </ErrorBoundary>
     ),
-    [language, upload, searchPeople, prKey, p.client, p.onThreadUpdated, p.onDiscardPending, p.onRevisePending, p.onCommitted, p.me, p.route, p.pr, p.session],
+    [
+      language,
+      upload,
+      searchPeople,
+      prKey,
+      p.client,
+      p.onThreadUpdated,
+      p.onDiscardPending,
+      p.onRevisePending,
+      p.onCommitted,
+      p.me,
+      p.route,
+      p.pr,
+      p.session,
+      p.reviewing,
+      p.onReview,
+      p.file,
+      p.comparison,
+    ],
   );
 
   const copyPath = () => {
@@ -521,15 +551,20 @@ function FileViewImpl(p: FileViewProps) {
         <div class="file-composer">
           <MarkdownEditor
             placeholder="Comment on this file"
-            submitLabel="Add file comment"
+            submitLabel={p.reviewing ? 'Add review comment' : 'Add file comment'}
+            secondaryLabel={p.reviewing ? 'Add single comment' : undefined}
             autoFocus
             draftKey={fileDraftKey}
             language={language}
             onUpload={upload}
             onSearchPeople={searchPeople}
-            onSubmit={async (content) => {
-              const thread = await p.client.createFileThread(p.file.path, content, p.file.changeTrackingId, p.comparison);
-              if (thread) p.onThreadAdded(thread);
+            onSubmit={async (content, mentions) => {
+              if (p.reviewing) p.onReview(p.file, p.comparison, null, content, mentions);
+              else await createFileThread(content);
+              setFileComposer(false);
+            }}
+            onSecondary={async (content) => {
+              await createFileThread(content);
               setFileComposer(false);
             }}
             onCancel={() => setFileComposer(false)}

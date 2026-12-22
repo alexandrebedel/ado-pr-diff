@@ -526,6 +526,12 @@
   padding: 2px 8px 6px;
 }
 
+.menu-hint.pending-undo {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+
 .popover hr {
   border: 0;
   border-top: 1px solid var(--border-muted);
@@ -2295,6 +2301,24 @@ button.menu-item:disabled {
 
 .who b {
   font-weight: 600;
+}
+
+.cmt.draft .av {
+  border: 1px dashed color-mix(in srgb, var(--attention) 60%, transparent);
+  background: none;
+  color: var(--attention);
+}
+
+.cmt.draft .who b {
+  flex: none;
+  color: var(--attention);
+}
+
+.cmt.draft .who .when {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .who .when {

@@ -1,6 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { conversations, isResolved, openCounts, opensByDefault, rangeLines, threadLines, threadPlace } from '../src/content/model/threads';
-import type { Thread, ThreadStatus } from '../src/content/model/types';
+import { conversations, isResolved, keepUnchanged, openCounts, opensByDefault, pendingPlace, rangeLines, threadLines, threadPlace } from '../src/content/model/threads';
+import type { PendingComment, Thread, ThreadStatus } from '../src/content/model/types';
+
+describe('pendingPlace', () => {
+  const pending = (place: Partial<PendingComment>) => ({ range: null, ...place }) as PendingComment;
+
+  it('names the lines, the whole file or a reply', () => {
+    expect(pendingPlace(pending({ range: { side: 'right', start: { line: 4, offset: 1 }, end: { line: 6, offset: 3 } } }))).toBe('lines 4–6');
+    expect(pendingPlace(pending({}))).toBe('whole file');
+    expect(pendingPlace(pending({ reply: { thread: 12, parent: 1 } }))).toBe('reply');
+  });
+});
+
+describe('keepUnchanged', () => {
+  const thread = (id: number, status: ThreadStatus, comments: string[]) =>
+    ({ id, status, path: '/a.cs', comments: comments.map((content, index) => ({ id: index + 1, content })) }) as unknown as Thread;
+
+  it('returns the list it had when nothing changed', () => {
+    const before = [thread(1, 'active', ['a']), thread(2, 'fixed', ['b'])];
+    expect(keepUnchanged(before, [thread(1, 'active', ['a']), thread(2, 'fixed', ['b'])])).toBe(before);
+  });
+
+  it('keeps the threads that did not change and takes the others', () => {
+    const before = [thread(1, 'active', ['a']), thread(2, 'active', ['b'])];
+    const after = [thread(1, 'active', ['a']), thread(2, 'active', ['b', 'reply']), thread(3, 'active', ['new'])];
+    const merged = keepUnchanged(before, after);
+    expect(merged[0]).toBe(before[0]);
+    expect(merged[1]).toBe(after[1]);
+    expect(merged[2]).toBe(after[2]);
+  });
+
+  it('drops the threads that are gone and follows a status change', () => {
+    const before = [thread(1, 'active', ['a']), thread(2, 'active', ['b'])];
+    const merged = keepUnchanged(before, [thread(2, 'fixed', ['b'])]);
+    expect(merged.map((item) => `${item.id}:${item.status}`)).toEqual(['2:fixed']);
+  });
+});
 
 describe('isResolved', () => {
   it('treats fixed, wontFix, closed and byDesign threads as resolved', () => {

@@ -1,4 +1,4 @@
-import type { PendingComment } from './model/types';
+import type { CommentRange, PendingComment, PendingReply } from './model/types';
 
 const PREFIX = 'pending|';
 const LEGACY = 'pendingReviews';
@@ -9,6 +9,16 @@ const isPosition = (value: unknown) => {
   return !!position && Number.isInteger(position.line) && Number.isInteger(position.offset);
 };
 
+const isRange = (value: unknown) => {
+  const range = value as Partial<CommentRange> | null;
+  return !!range && (range.side === 'left' || range.side === 'right') && isPosition(range.start) && isPosition(range.end);
+};
+
+const isReply = (value: unknown) => {
+  const reply = value as Partial<PendingReply> | null;
+  return !!reply && Number.isInteger(reply.thread) && Number.isInteger(reply.parent);
+};
+
 function isPending(value: unknown): value is PendingComment {
   const item = value as Partial<PendingComment> | null;
   return (
@@ -16,10 +26,7 @@ function isPending(value: unknown): value is PendingComment {
     typeof item.id === 'string' &&
     typeof item.path === 'string' &&
     typeof item.content === 'string' &&
-    !!item.range &&
-    (item.range.side === 'left' || item.range.side === 'right') &&
-    isPosition(item.range.start) &&
-    isPosition(item.range.end) &&
+    (item.range == null ? item.reply === undefined || isReply(item.reply) : item.reply === undefined && isRange(item.range)) &&
     !!item.comparison &&
     Number.isInteger(item.comparison.base) &&
     Number.isInteger(item.comparison.target) &&
@@ -53,7 +60,7 @@ export async function loadPending(pr: string): Promise<PendingComment[]> {
     const prefix = prefixOf(pr);
     return Object.entries(all)
       .flatMap(([key, value]) => (key.startsWith(prefix) && isPending(value) ? [value] : []))
-      .map((item) => ({ ...item, mentions: item.mentions && typeof item.mentions === 'object' ? item.mentions : {} }))
+      .map((item) => ({ ...item, range: item.range ?? null, mentions: item.mentions && typeof item.mentions === 'object' ? item.mentions : {} }))
       .sort((a, b) => a.created - b.created);
   } catch {
     return [];

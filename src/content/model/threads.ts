@@ -1,5 +1,5 @@
 import { threadSpan } from './selection';
-import type { CommentRange, Thread, ThreadStatus } from './types';
+import type { CommentRange, PendingComment, Thread, ThreadStatus } from './types';
 
 const RESOLVED: ReadonlySet<ThreadStatus> = new Set(['fixed', 'wontFix', 'closed', 'byDesign']);
 
@@ -50,6 +50,20 @@ export function rangeLines(range: CommentRange): string {
   const end = Math.max(first, range.end.line);
   const last = end > first && range.end.offset <= 1 ? end - 1 : end;
   return last > first ? `lines ${first}–${last}` : `line ${first}`;
+}
+
+export function pendingPlace(item: PendingComment): string {
+  if (item.reply) return 'reply';
+  return item.range ? rangeLines(item.range) : 'whole file';
+}
+
+export function keepUnchanged(previous: Thread[], next: Thread[]): Thread[] {
+  const before = new Map(previous.map((thread) => [thread.id, thread]));
+  const merged = next.map((thread) => {
+    const same = before.get(thread.id);
+    return same && JSON.stringify(same) === JSON.stringify(thread) ? same : thread;
+  });
+  return merged.length === previous.length && merged.every((thread, index) => thread === previous[index]) ? previous : merged;
 }
 
 export function threadPlace(thread: Thread, detached: boolean): string | null {
