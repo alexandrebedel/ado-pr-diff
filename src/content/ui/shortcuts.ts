@@ -3,6 +3,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['j / k', 'Next / previous change; Enter then comments on that line'],
   ['u', 'Next unresolved conversation'],
   ['v', 'Toggle viewed on the current file; marking it goes to the next unviewed one'],
+  ['Ctrl+Enter', 'In a comment editor: submit'],
   ['Ctrl+F', 'Find in this pull request'],
   ['Escape', 'Close this panel or the search, or clear the line highlight'],
 ];

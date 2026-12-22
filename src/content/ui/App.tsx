@@ -6,7 +6,7 @@ import type { Session } from '../ado/session';
 import { diskCache, maintainDiskCache } from '../cache';
 import { watchNativeNewChanges } from '../early';
 import { failureCode, failureHint, type Failure } from '../model/failure';
-import { hiddenViewedCount, searchedFiles, shownFiles, withForced } from '../model/filters';
+import { hiddenViewedCount, pathsWith, searchedFiles, shownFiles, withForced, withHeld } from '../model/filters';
 import { conversations, isResolved, keepUnchanged, openCounts } from '../model/threads';
 import { buildTree } from '../model/tree';
 import { viewedJump } from '../model/viewed';
@@ -34,9 +34,9 @@ import { findMatches, normalizeQuery, stepMatch } from '../model/search';
 import { loadPending, MAX_PENDING, removePending, storePending, watchPending } from '../review';
 import { loadReviewed, storeReviewed, type Reviewed } from '../reviewed';
 import { BACKGROUND } from '../scheduler';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, watchSettings, type Settings } from '../settings';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, tabSizeOf, watchSettings, type Settings } from '../settings';
 import { errorMessage, extensionOf } from '../util';
-import { PeopleContext, ScrollRoot } from './context';
+import { PeopleContext, ScrollRoot, TabSize } from './context';
 import { formatCount } from './Diffstat';
 import { FileTree } from './FileTree';
 import { FileView } from './FileView';
@@ -201,6 +201,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const [mounting, setMounting] = useState<{ files: FileChange[] | null; count: number }>({ files: null, count: FIRST_FILES });
   const pendingPath = useRef<string | null>(route.path);
   const previousThreads = useRef(new Map<string, Thread[]>());
+  const held = useRef<{ comparison: Comparison | null; paths: ReadonlySet<string> } | null>(null);
   const mountCount = mounting.files === files ? mounting.count : FIRST_FILES;
   const [linked, setLinked] = useState<LinkedLines | null>(() => (route.path && route.line ? { path: route.path, ...route.line, scroll: 1 } : null));
   const [forcedPath, setForcedPath] = useState<string | null>(() => route.path);
@@ -471,6 +472,13 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const commented = useMemo(() => new Set(threadsByPath.keys()), [threadsByPath]);
   const talk = useMemo(() => conversations((files ?? []).map((file) => file.path), threadsByPath), [files, threadsByPath]);
   const unresolved = useMemo(() => openCounts(talk.open), [talk]);
+  const discussed = useMemo(() => pathsWith(threadsByPath, (thread) => !isResolved(thread.status)), [threadsByPath]);
+  const kept = useMemo(() => {
+    const previous = settings.commentedOnly && held.current?.comparison === comparison ? held.current.paths : null;
+    const paths = previous ? withHeld(previous, discussed) : discussed;
+    held.current = settings.commentedOnly ? { comparison, paths } : null;
+    return paths;
+  }, [settings.commentedOnly, comparison, discussed]);
 
   const matchingFiles = useMemo(() => {
     if (!files) return [];
@@ -480,14 +488,18 @@ export function App({ route, session, theme, onExit }: AppProps) {
   }, [files, query, settings.hiddenExtensions]);
 
   const fileRules = useMemo(
-    () => ({ hideViewed: settings.hideViewed, commentedOnly: settings.commentedOnly, isViewed, commented }),
-    [settings.hideViewed, settings.commentedOnly, isViewed, commented],
+    () => ({ hideViewed: settings.hideViewed, commentedOnly: settings.commentedOnly, isViewed, commented: kept }),
+    [settings.hideViewed, settings.commentedOnly, isViewed, kept],
   );
   const filteredFiles = useMemo(() => shownFiles(files ?? [], matchingFiles, fileRules, forcedPath), [files, matchingFiles, fileRules, forcedPath]);
   const visibleFiles = useMemo(() => withForced(files ?? [], filteredFiles, searchShown), [files, filteredFiles, searchShown]);
-  const searchScope = useMemo(() => searchedFiles(matchingFiles, { commentedOnly: settings.commentedOnly, commented }), [matchingFiles, settings.commentedOnly, commented]);
+  const searchScope = useMemo(
+    () => searchedFiles(matchingFiles, { commentedOnly: settings.commentedOnly, commented: kept }),
+    [matchingFiles, settings.commentedOnly, kept],
+  );
   const searchFiles = useMemo(() => withForced(files ?? [], searchScope, forcedPath), [files, searchScope, forcedPath]);
-  const commentedCount = useMemo(() => (files ?? []).filter((file) => commented.has(file.path)).length, [files, commented]);
+  const commentedCount = useMemo(() => (files ?? []).filter((file) => discussed.has(file.path)).length, [files, discussed]);
+  const tabSize = tabSizeOf(settings);
 
   const visiblePaths = useMemo(() => new Set(visibleFiles.map((file) => file.path)), [visibleFiles]);
   const hiddenViewed = hiddenViewedCount(matchingFiles, fileRules, visiblePaths);
@@ -1297,7 +1309,13 @@ export function App({ route, session, theme, onExit }: AppProps) {
             <div key="edge-end" class="files-edge" data-edge="end" aria-hidden="true" />
             {visibleFiles.length === 0 && (
               <div class="blank">
-                {hiddenViewed > 0 ? (
+                {files?.length === 0 ? (
+                  comparison?.base === 0 && comparison.target === latestIteration ? (
+                    'This pull request has no changed files.'
+                  ) : (
+                    'No files changed between the updates you are comparing.'
+                  )
+                ) : hiddenViewed > 0 ? (
                   <>
                     <span>
                       {hiddenViewed > 1
@@ -1315,8 +1333,8 @@ export function App({ route, session, theme, onExit }: AppProps) {
                     <>
                       <span>
                         {threadsState === 'failed'
-                          ? 'The comments could not be loaded, so the files with comments cannot be shown.'
-                          : 'None of the files matching your filters has comments.'}
+                          ? 'The comments could not be loaded, so the files with unresolved comments cannot be shown.'
+                          : 'None of the files matching your filters has unresolved comments.'}
                       </span>
                       <button class="link" onClick={() => updateSettings({ commentedOnly: false })}>
                         Show all files
@@ -1334,7 +1352,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
     );
   }
 
-  return (
+  const view = (
     <div class="root" data-theme={theme}>
       <PeopleContext.Provider value={people}>
         <Toolbar
@@ -1444,4 +1462,6 @@ export function App({ route, session, theme, onExit }: AppProps) {
       </PeopleContext.Provider>
     </div>
   );
+
+  return <TabSize.Provider value={tabSize}>{view}</TabSize.Provider>;
 }

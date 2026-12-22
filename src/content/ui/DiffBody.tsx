@@ -22,7 +22,7 @@ import { draftKeys } from '../drafts';
 import { isResolved } from '../model/threads';
 import type { BuildIssue, CommentRange, LineSpan, Person, Side, Thread } from '../model/types';
 import { clearSelection, pickText, trimTrailingSpace } from './codeSelection';
-import { ScrollRoot } from './context';
+import { ScrollRoot, TabSize } from './context';
 import { Icon } from './icons';
 import { MarkdownEditor } from './MarkdownEditor';
 import { LINE_EVENT, SEEK_EVENT, type Seek } from './shortcuts';
@@ -34,7 +34,6 @@ const ROWS_PER_BODY = 60;
 const GROWTH = 120;
 export const ROW_HEIGHT = 20;
 const MAX_SPAN = 200;
-const TAB_SIZE = 4;
 const PENDING_MARGIN = '1200px 0px';
 const MAX_PINNED_LINK = 400;
 const LINK_HINT = 'Copy a link to this line (Shift+click for a range)';
@@ -412,12 +411,12 @@ const RowChunk = memo(
   (previous, next) => previous.rows === next.rows && previous.version === next.version,
 );
 
-export function measure(lines: DiffLine[]): { columns: number; digits: number } {
+export function measure(lines: DiffLine[], tabSize: number): { columns: number; digits: number } {
   let columns = 0;
   let largest = 0;
   for (const line of lines) {
     let column = 0;
-    for (let i = 0; i < line.text.length; i++) column = line.text.charCodeAt(i) === 9 ? column + TAB_SIZE - (column % TAB_SIZE) : column + 1;
+    for (let i = 0; i < line.text.length; i++) column = line.text.charCodeAt(i) === 9 ? column + tabSize - (column % tabSize) : column + 1;
     if (column > columns) columns = column;
     largest = Math.max(largest, line.oldNo ?? 0, line.newNo ?? 0);
   }
@@ -435,6 +434,7 @@ function DiffBodyImpl(p: DiffBodyProps) {
   const composers = composerState.model === p.model ? composerState.targets : NO_TARGETS;
   const limit = growth.model === p.model && growth.split === p.split ? growth.limit : ROWS_PER_BODY;
   const root = useContext(ScrollRoot);
+  const tabSize = useContext(TabSize);
   const pending = useRef<HTMLTableRowElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);
@@ -497,7 +497,7 @@ function DiffBodyImpl(p: DiffBodyProps) {
     });
     return map;
   }, [chunks]);
-  const size = useMemo(() => measure(p.model.lines), [p.model]);
+  const size = useMemo(() => measure(p.model.lines, tabSize), [p.model, tabSize]);
   const total = rows.length;
   const scrollTarget = p.reveal
     ? { index: p.reveal.index, key: `r${p.reveal.tick}` }
@@ -819,7 +819,7 @@ function DiffBodyImpl(p: DiffBodyProps) {
       <table
         ref={table}
         class={`diff ${p.split ? 'split' : 'unified'}${p.wrap ? ' wrap' : ''}`}
-        style={width ? { width } : undefined}
+        style={{ width, tabSize: String(tabSize) }}
         onMouseDown={onTableDown}
         onClick={onNumberClick}
         onDblClick={(event) => trimTrailingSpace(event.target)}

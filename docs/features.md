@@ -10,7 +10,7 @@ It works on pull requests at `dev.azure.com/<organization>/…` and at the older
 - Syntax highlighting on every file, added files included (C#, TypeScript, HTML, SCSS, SQL, JSON, YAML, PowerShell…).
 - Changed words highlighted inside the line.
 - Collapsed context with expand buttons. The unfold button in a file's header shows the whole file, unchanged lines included; click it again to go back to the changes.
-- Unified or split view, hide whitespace, wrap long lines.
+- Unified or split view, hide whitespace, wrap long lines, tab size of 2, 4 or 8 columns.
 - Generated and lock files (`package-lock.json`, `*.Designer.cs`, `*.g.cs`, `*.min.js`, `generated/` folders…) are collapsed by default with a **Generated** badge. You can change this in the gear menu.
 - Invisible and bidirectional characters, including lone line endings and filler characters, are flagged in the diff and in paths, with a warning at the top of the file.
 - A file where only line endings or non-UTF-8 bytes changed says so, instead of "No changes".
@@ -26,7 +26,7 @@ It works on pull requests at `dev.azure.com/<organization>/…` and at the older
 - Filter files by name.
 - Filter by extension, with a count for each one.
 - Hide the files you've already viewed.
-- Show only the files with comments, drafts included.
+- Show only the files with unresolved comments, drafts included. A file whose threads are all resolved is left out. A file you resolve while the filter is on stays listed until you tick the filter again or change the comparison.
 - Each file shows how it changed (added, modified, renamed, deleted), a check once it's viewed, and the number of its unresolved conversations.
 - Resize it by dragging the divider. Double-click the divider to go back to the default width.
 - Icons in color ([Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)) or minimal (GitHub style).
@@ -38,6 +38,7 @@ It works on pull requests at `dev.azure.com/<organization>/…` and at the older
 - Pick the pull request updates to compare with checkboxes: click for one update, <kbd>Shift</kbd>+click for a range, or **All changes**.
 - **Since your last review** shows only the updates pushed after the last review you submitted from this browser. Those updates are marked **New** in the list, and a line shows where that review stopped.
 - An Azure DevOps URL that names updates (`iteration`, `base`) opens the same comparison.
+- When the updates you compare changed no file, the view says so instead of blaming the filters.
 - When the author pushes new updates while you review, a banner offers **View new changes** (only what's new) or **View all changes** (the full, updated diff). It checks every minute while the tab is visible, on active pull requests, and replaces the Azure DevOps "New changes were pushed" banner.
 
 ## Links to lines
@@ -112,7 +113,7 @@ It works on pull requests at `dev.azure.com/<organization>/…` and at the older
 
 ## Keyboard shortcuts
 
-They work outside text fields. The gear menu lists them too.
+They work outside text fields, except <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. The gear menu lists them too.
 
 | Key | Action |
 |---|---|
@@ -120,6 +121,7 @@ They work outside text fields. The gear menu lists them too.
 | <kbd>j</kbd> / <kbd>k</kbd> | Next / previous change; <kbd>Enter</kbd> then comments on that line |
 | <kbd>u</kbd> | Next unresolved thread; unfolds its file and shows the comments again if they were hidden |
 | <kbd>v</kbd> | Toggle viewed on the file; marking it goes to the next unviewed one |
+| <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | In a comment editor: submit (<kbd>⌘</kbd>+<kbd>Enter</kbd> on a Mac). The submit button shows it on hover |
 | <kbd>Ctrl</kbd>+<kbd>F</kbd> | Search the pull request (twice for the browser's search) |
 | <kbd>Esc</kbd> | Close, or clear the line highlight |
 

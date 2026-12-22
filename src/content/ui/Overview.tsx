@@ -10,8 +10,9 @@ import { languageFor } from '../model/highlight';
 import { snippetOf } from '../model/snippet';
 import { basename, dirname } from '../model/tree';
 import type { PrRoute, PullRequest, Thread } from '../model/types';
+import { DEFAULT_SETTINGS, loadSettings, tabSizeOf, watchSettings } from '../settings';
 import { CodeSnippet } from './CodeSnippet';
-import { PeopleContext } from './context';
+import { PeopleContext, TabSize } from './context';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useCurrentUser, usePeople } from './people';
 import { useCodeSource, useLatestSource, type CodeState } from './codeSource';
@@ -168,6 +169,7 @@ export function Overview({ route, session, theme, slots, linked, onLinkFollowed,
   const me = useCurrentUser(client);
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [pr, setPr] = useState<PullRequest | null>(null);
+  const [tabSize, setTabSize] = useState(DEFAULT_SETTINGS.tabSize);
   const people = usePeople(threads ?? NO_THREADS, client);
   const byId = useMemo(() => new Map((threads ?? NO_THREADS).map((thread) => [thread.id, thread])), [threads]);
   const requests = useRef(0);
@@ -201,6 +203,18 @@ export function Overview({ route, session, theme, slots, linked, onLinkFollowed,
     },
     [session, load],
   );
+
+  useEffect(() => {
+    let live = true;
+    void loadSettings().then((settings) => {
+      if (live) setTabSize(tabSizeOf(settings));
+    });
+    const stop = watchSettings((settings) => setTabSize(tabSizeOf(settings)));
+    return () => {
+      live = false;
+      stop();
+    };
+  }, []);
 
   useEffect(() => {
     void load().catch((error) => {
@@ -237,26 +251,28 @@ export function Overview({ route, session, theme, slots, linked, onLinkFollowed,
 
   return (
     <PeopleContext.Provider value={people}>
-      {slots.map((slot) => {
-        const thread = byId.get(slot.id);
-        if (!thread) return null;
-        return (
-          <SlotContent key={slot.id} slot={slot} onError={onError}>
-            <Block
-              slot={slot}
-              thread={thread}
-              route={route}
-              session={session}
-              theme={theme}
-              me={me}
-              pr={pr}
-              linked={linked === slot.id}
-              onLinkFollowed={onLinkFollowed}
-              onThreadUpdated={onThreadUpdated}
-            />
-          </SlotContent>
-        );
-      })}
+      <TabSize.Provider value={tabSize}>
+        {slots.map((slot) => {
+          const thread = byId.get(slot.id);
+          if (!thread) return null;
+          return (
+            <SlotContent key={slot.id} slot={slot} onError={onError}>
+              <Block
+                slot={slot}
+                thread={thread}
+                route={route}
+                session={session}
+                theme={theme}
+                me={me}
+                pr={pr}
+                linked={linked === slot.id}
+                onLinkFollowed={onLinkFollowed}
+                onThreadUpdated={onThreadUpdated}
+              />
+            </SlotContent>
+          );
+        })}
+      </TabSize.Provider>
     </PeopleContext.Provider>
   );
 }
