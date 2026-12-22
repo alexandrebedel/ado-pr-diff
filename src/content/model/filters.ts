@@ -11,6 +11,17 @@ function passesComments(file: { path: string }, rules: CommentRule): boolean {
   return !rules.commentedOnly || rules.commented.has(file.path);
 }
 
+export function pathsWith<T>(byPath: ReadonlyMap<string, readonly T[]>, keep: (item: T) => boolean): Set<string> {
+  const paths = new Set<string>();
+  for (const [path, items] of byPath) if (items.some(keep)) paths.add(path);
+  return paths;
+}
+
+export function withHeld(held: ReadonlySet<string>, current: ReadonlySet<string>): ReadonlySet<string> {
+  for (const path of current) if (!held.has(path)) return new Set([...held, ...current]);
+  return held;
+}
+
 export function withForced<T extends { path: string }>(all: readonly T[], shown: readonly T[], forcedPath: string | null): readonly T[] {
   if (!forcedPath || shown.some((file) => file.path === forcedPath)) return shown;
   const kept = new Set(shown);

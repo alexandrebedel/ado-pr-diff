@@ -1,7 +1,7 @@
 import type { Conversations } from '../model/threads';
 import type { Comparison, Iteration, PendingComment, Person, PullRequest, Thread, Vote } from '../model/types';
 import type { Reviewed } from '../reviewed';
-import type { Settings } from '../settings';
+import { TAB_SIZES, tabSizeOf, type Settings } from '../settings';
 import { CachePanel } from './CachePanel';
 import type { BuildState } from './App';
 import { ConversationsMenu } from './ConversationsMenu';
@@ -114,7 +114,7 @@ export function Toolbar(p: ToolbarProps) {
         </label>
         <label class="menu-item">
           <input type="checkbox" checked={p.settings.commentedOnly} onChange={(e) => p.onSettings({ commentedOnly: e.currentTarget.checked })} />
-          Only files with comments
+          Only files with unresolved comments
           <span class="menu-count">{p.commentedCount}</span>
         </label>
       </Menu>
@@ -148,6 +148,21 @@ export function Toolbar(p: ToolbarProps) {
           <input type="checkbox" checked={p.settings.collapseGenerated} onChange={(e) => p.onSettings({ collapseGenerated: e.currentTarget.checked })} />
           Collapse generated and lock files
         </label>
+        <div class="menu-row">
+          <span>Tab size</span>
+          <span class="segmented" role="group" aria-label="Tab size">
+            {TAB_SIZES.map((value) => (
+              <button
+                key={value}
+                class={value === tabSizeOf(p.settings) ? 'on' : ''}
+                aria-pressed={value === tabSizeOf(p.settings)}
+                onClick={() => p.onSettings({ tabSize: value })}
+              >
+                {value}
+              </button>
+            ))}
+          </span>
+        </div>
         <hr />
         <button class="menu-item menu-action" onClick={p.onShortcuts}>
           Keyboard shortcuts

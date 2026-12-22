@@ -14,9 +14,12 @@ export interface Settings {
   cache: boolean;
   cacheDays: number;
   collapseGenerated: boolean;
+  tabSize: number;
 }
 
 export const CACHE_DAYS = [7, 14, 30];
+
+export const TAB_SIZES = [2, 4, 8];
 
 export const TREE_WIDTH = { min: 180, max: 640, default: 300 };
 
@@ -34,7 +37,12 @@ export const DEFAULT_SETTINGS: Settings = {
   cache: false,
   cacheDays: 14,
   collapseGenerated: true,
+  tabSize: 4,
 };
+
+export function tabSizeOf(settings: Pick<Settings, 'tabSize'>): number {
+  return TAB_SIZES.includes(settings.tabSize) ? settings.tabSize : DEFAULT_SETTINGS.tabSize;
+}
 
 let current: Settings = DEFAULT_SETTINGS;
 

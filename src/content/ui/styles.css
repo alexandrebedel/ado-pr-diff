@@ -2708,8 +2708,8 @@ button.hint:hover {
 }
 
 .sdiff td.code {
-  padding: 0 12px 0 calc(32px + 4ch);
-  text-indent: -4ch;
+  padding: 0 12px 0 calc(32px + var(--hang, 4ch));
+  text-indent: calc(-1 * var(--hang, 4ch));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

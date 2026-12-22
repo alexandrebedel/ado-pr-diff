@@ -56,6 +56,8 @@ interface MarkdownEditorProps {
   initialPeople?: Record<string, string>;
 }
 
+const submitKeys = () => (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘+Enter' : 'Ctrl+Enter');
+
 const MENTION = /(?:^|[\s(])@([^\s@<>()]{2,40})$/;
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -458,6 +460,8 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
           {p.onSubmit && (
             <button
               class="btn primary"
+              title={`${p.submitLabel ?? 'Submit'} (${submitKeys()})`}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
               disabled={busy || uploads > 0 || !text.trim()}
               onClick={(event) => {
                 if (event.isTrusted) void submit();
