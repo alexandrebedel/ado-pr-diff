@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useContext, useEffect, useState } from 'preact/hooks';
 import { hunkHeader, type DiffLine } from '../model/diff';
 import type { TokenLine } from '../model/highlight';
 import { snippetRows, snippetWindow, type Snippet } from '../model/snippet';
@@ -6,6 +6,7 @@ import type { Thread } from '../model/types';
 import { measure, ROW_HEIGHT, SIGN } from './DiffBody';
 import { Icon } from './icons';
 import type { CodeSource, CodeState } from './codeSource';
+import { TabSize } from './context';
 import { renderTokens } from './tokens';
 
 const STEP = 20;
@@ -22,9 +23,10 @@ function Lines({ source, snippet }: { source: CodeSource; snippet: Snippet }) {
   const { lines } = source.model;
   const { from, to } = snippetWindow(lines.length, snippet, up, down);
   const shown = lines.slice(from, to);
-  const size = measure(shown);
+  const tabSize = useContext(TabSize);
+  const size = measure(shown, tabSize);
   return (
-    <table class="diff unified" style={{ width: `max(100%, calc(${2 * size.digits + size.columns}ch + 72px))` }}>
+    <table class="diff unified" style={{ width: `max(100%, calc(${2 * size.digits + size.columns}ch + 72px))`, tabSize: String(tabSize) }}>
       <colgroup>
         <col style={{ width: `calc(${size.digits}ch + 20px)` }} />
         <col style={{ width: `calc(${size.digits}ch + 20px)` }} />

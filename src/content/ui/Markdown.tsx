@@ -1,11 +1,12 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { computeDiff } from '../model/diff';
 import { languageForFence } from '../model/highlight';
 import { commonIndent, cutTokens, shiftRanges } from '../model/indent';
 import { isAttachmentUrl, parseMarkdown, type ElementNode, type Node } from '../model/markdown';
 import { appliedRange, applySuggestion, isPartial, rangesByLine, type Anchor } from '../model/selection';
 import { placeSuggestion, type SuggestedEdit, type SuggestionPlace } from '../model/suggestion';
+import { TabSize } from './context';
 import { hasFocusOrNone } from './focus';
 import { Icon } from './icons';
 import { useTokens } from './snippets';
@@ -14,6 +15,7 @@ import { renderTokens } from './tokens';
 const SIGN = { add: '+', del: '-', ctx: ' ' } as const;
 
 const SHORT_COMMIT = 8;
+const MIN_HANG = 4;
 
 interface RenderContext {
   language: string | null;
@@ -91,6 +93,7 @@ function Suggestion({ value, context }: { value: string; context: RenderContext 
   const button = useRef<HTMLButtonElement>(null);
   const opened = useRef(false);
   const refocus = useRef(false);
+  const tabSize = useContext(TabSize);
   const [compared, setCompared] = useState<{ edit: SuggestedEdit; kind: SuggestionPlace['kind'] } | null>(null);
 
   const edit = useMemo(() => {
@@ -156,7 +159,7 @@ function Suggestion({ value, context }: { value: string; context: RenderContext 
           </button>
         )}
       </p>
-      <table class="diff sdiff">
+      <table class="diff sdiff" style={{ tabSize: String(tabSize), '--hang': `${Math.max(MIN_HANG, tabSize)}ch` }}>
         <tbody>
           <SuggestionRows value={value} context={context} />
         </tbody>

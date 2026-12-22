@@ -1,7 +1,10 @@
 import { createContext } from 'preact';
 import { useContext, useMemo } from 'preact/hooks';
+import { DEFAULT_SETTINGS } from '../settings';
 
 export const ScrollRoot = createContext<HTMLElement | null>(null);
+
+export const TabSize = createContext(DEFAULT_SETTINGS.tabSize);
 
 export interface People {
   names: Record<string, string>;

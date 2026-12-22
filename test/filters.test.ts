@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hiddenViewedCount, searchedFiles, shownFiles, withForced, type FileRules } from '../src/content/model/filters';
+import { hiddenViewedCount, pathsWith, searchedFiles, shownFiles, withForced, withHeld, type FileRules } from '../src/content/model/filters';
 
 type File = { path: string };
 
@@ -55,6 +55,24 @@ describe('file filters', () => {
     const matching = all.filter((file) => file.path !== 'e');
     expect(searchedFiles(matching, rules({ hideViewed: true, viewed: ['a', 'b'] }))).toBe(matching);
     expect(paths(searchedFiles(matching, rules({ commentedOnly: true, hideViewed: true, viewed: ['b'] })))).toEqual(['b', 'd']);
+  });
+
+  it('keeps the paths with at least one unresolved thread', () => {
+    const byPath = new Map([
+      ['a', [{ resolved: true }, { resolved: true }]],
+      ['b', [{ resolved: true }, { resolved: false }]],
+      ['c', [{ resolved: false }]],
+      ['d', []],
+    ]);
+    expect([...pathsWith(byPath, (thread) => !thread.resolved)]).toEqual(['b', 'c']);
+  });
+
+  it('holds the paths it showed once their last thread is resolved', () => {
+    const held = new Set(['a', 'b']);
+    expect(withHeld(held, new Set(['a']))).toBe(held);
+    expect(withHeld(held, new Set())).toBe(held);
+    expect([...withHeld(held, new Set(['b', 'c']))].sort()).toEqual(['a', 'b', 'c']);
+    expect([...withHeld(new Set(), new Set(['c']))]).toEqual(['c']);
   });
 
   it('adds the forced file in its place and keeps the list when it is already there', () => {
