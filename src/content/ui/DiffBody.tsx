@@ -25,7 +25,7 @@ import { clearSelection, pickText, trimTrailingSpace } from './codeSelection';
 import { ScrollRoot } from './context';
 import { Icon } from './icons';
 import { MarkdownEditor } from './MarkdownEditor';
-import { LINE_EVENT } from './shortcuts';
+import { LINE_EVENT, SEEK_EVENT } from './shortcuts';
 import { renderTokens, type Layer } from './tokens';
 
 export const SIGN = { add: '+', del: '-', ctx: ' ' } as const;
@@ -511,6 +511,18 @@ function DiffBodyImpl(p: DiffBodyProps) {
   const revealed = useRef('');
   const markedRow = useMemo(() => (p.full ? lastMarkedRow(rows, p.model.lines, pinned) : -1), [p.full, rows, p.model, pinned]);
   const neededRow = Math.max(revealRow, markedRow);
+  const lastOpenRow = useMemo(() => {
+    const open = new Set<number>();
+    if (p.showThreads) for (const [index, list] of placement.byIndex) if (list.some((thread) => !thread.pendingId && !isResolved(thread.status))) open.add(index);
+    const holds = (index: number | null) => index !== null && open.has(index);
+    for (let row = open.size === 0 ? -1 : rows.length - 1; row >= 0; row--) {
+      const item = rows[row];
+      if (item.type === 'line' ? holds(item.index) : item.type === 'pair' && (holds(item.left) || holds(item.right))) return row;
+    }
+    return -1;
+  }, [placement, p.showThreads, rows]);
+  const seek = useRef({ row: lastOpenRow, limit });
+  seek.current = { row: lastOpenRow, limit };
 
   useEffect(() => {
     if (neededRow >= limit) setGrowth({ model: p.model, split: p.split, limit: neededRow + ROWS_PER_BODY });
@@ -703,8 +715,17 @@ function DiffBodyImpl(p: DiffBodyProps) {
       const cell = cells?.[cells.length - 1];
       if (cell && commentOnCell.current(cell)) event.preventDefault();
     };
+    const onSeek = (event: Event) => {
+      if (seek.current.row < seek.current.limit) return;
+      event.preventDefault();
+      setGrowth({ ...latest.current, limit: seek.current.row + ROWS_PER_BODY });
+    };
     element.addEventListener(LINE_EVENT, onLine);
-    return () => element.removeEventListener(LINE_EVENT, onLine);
+    element.addEventListener(SEEK_EVENT, onSeek);
+    return () => {
+      element.removeEventListener(LINE_EVENT, onLine);
+      element.removeEventListener(SEEK_EVENT, onSeek);
+    };
   }, []);
 
   const codeCells = () => [...(table.current?.querySelectorAll<HTMLElement>('td.code[data-i]') ?? [])];

@@ -9,6 +9,8 @@ export const SHORTCUTS: Array<[string, string]> = [
 
 export const MARGIN = 96;
 export const LINE_EVENT = 'ado-pr-diff-line';
+export const SEEK_EVENT = 'ado-pr-diff-seek';
+const LOADING = ':scope > .placeholder, :scope > .released, :scope > .note .loading';
 const CURRENT_LINE = 'at';
 let currentLine: HTMLElement | null = null;
 
@@ -131,6 +133,12 @@ export function stepChange(pane: HTMLElement, delta: 1 | -1, from: HTMLElement |
   if (from) return delta > 0 ? starts.find((row) => follows(from, row)) ?? null : starts.reverse().find((row) => follows(row, from)) ?? null;
   if (delta > 0) return starts.find((row) => offsetIn(pane, row) > MARGIN + 4) ?? null;
   return starts.reverse().find((row) => offsetIn(pane, row) < MARGIN - 4) ?? null;
+}
+
+export function threadsReady(section: HTMLElement): boolean {
+  if (section.querySelector(LOADING)) return false;
+  const body = section.querySelector(':scope > .fbody');
+  return !body || body.dispatchEvent(new Event(SEEK_EVENT, { cancelable: true }));
 }
 
 export function nextUnresolved(pane: HTMLElement, within?: HTMLElement, from?: HTMLElement | null): HTMLElement | null {
