@@ -135,10 +135,17 @@ export function stepChange(pane: HTMLElement, delta: 1 | -1, from: HTMLElement |
   return starts.reverse().find((row) => offsetIn(pane, row) < MARGIN - 4) ?? null;
 }
 
+export interface Seek {
+  ready: boolean;
+}
+
 export function threadsReady(section: HTMLElement): boolean {
   if (section.querySelector(LOADING)) return false;
   const body = section.querySelector(':scope > .fbody');
-  return !body || body.dispatchEvent(new Event(SEEK_EVENT, { cancelable: true }));
+  if (!body) return true;
+  const seek = new CustomEvent<Seek>(SEEK_EVENT, { detail: { ready: false } });
+  body.dispatchEvent(seek);
+  return seek.detail.ready;
 }
 
 export function nextUnresolved(pane: HTMLElement, within?: HTMLElement, from?: HTMLElement | null): HTMLElement | null {

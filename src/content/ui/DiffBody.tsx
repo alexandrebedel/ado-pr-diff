@@ -25,7 +25,7 @@ import { clearSelection, pickText, trimTrailingSpace } from './codeSelection';
 import { ScrollRoot } from './context';
 import { Icon } from './icons';
 import { MarkdownEditor } from './MarkdownEditor';
-import { LINE_EVENT, SEEK_EVENT } from './shortcuts';
+import { LINE_EVENT, SEEK_EVENT, type Seek } from './shortcuts';
 import { renderTokens, type Layer } from './tokens';
 
 export const SIGN = { add: '+', del: '-', ctx: ' ' } as const;
@@ -164,6 +164,7 @@ interface DiffBodyProps {
   wrap: boolean;
   full: boolean;
   threads: Thread[];
+  tracking: boolean;
   showThreads: boolean;
   language: string | null;
   onCreate(range: CommentRange, content: string): Promise<void>;
@@ -521,8 +522,8 @@ function DiffBodyImpl(p: DiffBodyProps) {
     }
     return -1;
   }, [placement, p.showThreads, rows]);
-  const seek = useRef({ row: lastOpenRow, limit });
-  seek.current = { row: lastOpenRow, limit };
+  const seek = useRef({ row: lastOpenRow, limit, tracking: p.tracking });
+  seek.current = { row: lastOpenRow, limit, tracking: p.tracking };
 
   useEffect(() => {
     if (neededRow >= limit) setGrowth({ model: p.model, split: p.split, limit: neededRow + ROWS_PER_BODY });
@@ -716,9 +717,9 @@ function DiffBodyImpl(p: DiffBodyProps) {
       if (cell && commentOnCell.current(cell)) event.preventDefault();
     };
     const onSeek = (event: Event) => {
-      if (seek.current.row < seek.current.limit) return;
-      event.preventDefault();
-      setGrowth({ ...latest.current, limit: seek.current.row + ROWS_PER_BODY });
+      const { row, limit, tracking } = seek.current;
+      if (row >= limit) setGrowth({ ...latest.current, limit: row + ROWS_PER_BODY });
+      else if (!tracking) (event as CustomEvent<Seek>).detail.ready = true;
     };
     element.addEventListener(LINE_EVENT, onLine);
     element.addEventListener(SEEK_EVENT, onSeek);

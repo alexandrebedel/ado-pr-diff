@@ -380,6 +380,7 @@ function FileViewImpl(p: FileViewProps) {
               wrap={wrap}
               full={full}
               threads={threads}
+              tracking={threads.length < p.threads.length}
               showThreads={threadsShown}
               language={language}
               onCreate={createThread}
