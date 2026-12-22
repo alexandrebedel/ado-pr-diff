@@ -83,6 +83,14 @@ export function insertText(state: TextState, text: string): TextState {
   return { value, start: cursor, end: cursor };
 }
 
+export function replaceFirst(state: TextState, target: string, replacement: string): TextState {
+  const at = state.value.indexOf(target);
+  if (at < 0) return state;
+  const after = at + target.length;
+  const move = (position: number) => (position <= at ? position : position >= after ? position + replacement.length - target.length : at + replacement.length);
+  return { value: state.value.slice(0, at) + replacement + state.value.slice(after), start: move(state.start), end: move(state.end) };
+}
+
 export function insertBlock(state: TextState, block: string): TextState {
   const lineEnd = state.value.indexOf('\n', state.end);
   const at = lineEnd === -1 ? state.value.length : lineEnd;

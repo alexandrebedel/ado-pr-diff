@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { applyFormat, continueList, insertBlock, insertText, suggestionBlock, type Format, type TextState } from '../model/editing';
+import { applyFormat, continueList, insertBlock, insertText, replaceFirst, suggestionBlock, type Format, type TextState } from '../model/editing';
 import { deleteDraft, getDraft, setDraft } from '../drafts';
 import { encodeMentions, mentionNames } from '../model/mentions';
 import type { Anchor } from '../model/selection';
@@ -178,8 +178,7 @@ export function MarkdownEditor(p: MarkdownEditorProps) {
   };
 
   const replaceToken = (token: string, replacement: string) => {
-    const element = area.current;
-    if (element?.value.includes(token)) replaceValue(element, element.value, element.value.replace(token, () => replacement));
+    if (area.current?.value.includes(token)) apply((state) => replaceFirst(state, token, replacement));
     else setText((value) => value.replace(token, () => replacement));
   };
 

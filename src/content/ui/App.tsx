@@ -7,7 +7,7 @@ import { diskCache, maintainDiskCache } from '../cache';
 import { watchNativeNewChanges } from '../early';
 import { failureCode, failureHint, type Failure } from '../model/failure';
 import { hiddenViewedCount, searchedFiles, shownFiles, withForced } from '../model/filters';
-import { conversations, openCounts } from '../model/threads';
+import { conversations, isResolved, openCounts } from '../model/threads';
 import { buildTree } from '../model/tree';
 import { viewedJump } from '../model/viewed';
 import type {
@@ -56,6 +56,7 @@ import {
   startsOnScreen,
   stepChange,
   stepFile,
+  threadsReady,
 } from './shortcuts';
 import { useCurrentUser, usePeople } from './people';
 import { modelFor, statsFor } from './prepare';
@@ -188,6 +189,7 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const [focused, setFocused] = useState<string | null>(null);
   const cursor = useRef<HTMLElement | null>(null);
   const jumping = useRef<string | null>(null);
+  const seeking = useRef(0);
   const [expandRequest, setExpandRequest] = useState<{ path: string; tick: number } | null>(() => (route.path ? { path: route.path, tick: 1 } : null));
   const [treeWidth, setTreeWidth] = useState(DEFAULT_SETTINGS.treeWidth);
   const [mounting, setMounting] = useState<{ files: FileChange[] | null; count: number }>({ files: null, count: FIRST_FILES });
@@ -934,31 +936,46 @@ export function App({ route, session, theme, onExit }: AppProps) {
   const nextUnresolvedConversation = () => {
     if (!pane) return;
     const from = position();
-    const thread = nextUnresolved(pane, undefined, from);
-    if (thread) {
-      revealThread(thread);
-      moveTo(thread, MARGIN);
-      return;
-    }
-    const currentPath = (sectionOf(from) ?? currentSection(pane))?.dataset.path;
-    const start = visibleFiles.findIndex((file) => file.path === currentPath);
-    const target = visibleFiles
-      .slice(start + 1)
-      .find((file) => (threadsByPath.get(file.path) ?? []).some((item) => !item.pendingId && (item.status === 'active' || item.status === 'pending' || item.status === 'unknown')));
-    if (!target) return;
-    ensureMounted(target.path);
-    void (async () => {
-      for (let attempt = 0; attempt < 40; attempt++) {
-        const section = fileSections(pane).find((item) => item.dataset.path === target.path);
-        const found = section ? nextUnresolved(pane, section) : null;
-        if (found) {
-          revealThread(found);
-          moveTo(found, MARGIN);
-          return;
+    const here = sectionOf(from) ?? currentSection(pane);
+    const start = visibleFiles.findIndex((file) => file.path === here?.dataset.path);
+    const target = visibleFiles.slice(start + 1).find((file) => (threadsByPath.get(file.path) ?? []).some((item) => !item.pendingId && !isResolved(item.status)))?.path;
+    const hidden = !settingsNow.current.showComments;
+    if (hidden) void updateSettings({ showComments: true });
+    const run = ++seeking.current;
+    let reached = false;
+    const ready = async (path: string, reach: boolean) => {
+      for (let attempt = 0; attempt < 40 && seeking.current === run; attempt++) {
+        const section = fileSections(pane).find((item) => item.dataset.path === path);
+        if (section && !(reach && section.classList.contains('closed')) && threadsReady(section)) return section;
+        if (section && reach && attempt === 0) {
+          reached = true;
+          setFocused(path);
+          scrollToFile(path);
         }
-        if (section && attempt === 0) moveTo(section, 0);
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
+      return null;
+    };
+    void (async () => {
+      if (hidden) await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (here?.dataset.path) {
+        if (!(await ready(here.dataset.path, false))) return;
+        const thread = nextUnresolved(pane, undefined, from);
+        if (thread && here.contains(thread)) {
+          revealThread(thread);
+          moveTo(thread, MARGIN);
+          return;
+        }
+      }
+      if (!target) return;
+      ensureMounted(target);
+      setExpandRequest((previous) => ({ path: target, tick: (previous?.tick ?? 0) + 1 }));
+      const section = await ready(target, true);
+      if (!section) return;
+      const id = Number(nextUnresolved(pane, section)?.dataset.thread);
+      setFocused(target);
+      if (id) scrollToFile(target, id);
+      else if (!reached) scrollToFile(target);
     })();
   };
 

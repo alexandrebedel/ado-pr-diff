@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyFormat, continueList, insertBlock, suggestionBlock, type TextState } from '../src/content/model/editing';
+import { applyFormat, continueList, insertBlock, replaceFirst, suggestionBlock, type TextState } from '../src/content/model/editing';
 
 const at = (value: string, start: number, end = start): TextState => ({ value, start, end });
 
@@ -70,5 +70,38 @@ describe('insertBlock', () => {
 
   it('inserts at the start of an empty editor without a blank line', () => {
     expect(insertBlock(at('', 0), suggestionBlock('x')).value).toBe('```suggestion\nx\n```');
+  });
+});
+
+describe('replaceFirst', () => {
+  const token = '![Uploading a.png…]()';
+  const link = '![a.png](https://ado.example/a.png)';
+
+  it('keeps a cursor placed after the replaced text right after it', () => {
+    const text = `${token}\n`;
+    expect(replaceFirst(at(text, text.length), token, link)).toEqual({ value: `${link}\n`, start: link.length + 1, end: link.length + 1 });
+  });
+
+  it('leaves a cursor placed before the replaced text where it is', () => {
+    expect(replaceFirst(at(`Look: ${token}`, 4), token, link)).toEqual({ value: `Look: ${link}`, start: 4, end: 4 });
+  });
+
+  it('moves a cursor placed inside the replaced text to its end', () => {
+    expect(replaceFirst(at(`Look: ${token}`, 10), token, link)).toEqual({ value: `Look: ${link}`, start: 6 + link.length, end: 6 + link.length });
+  });
+
+  it('keeps a selection that spans the replaced text around it', () => {
+    const text = `Look: ${token} done`;
+    expect(replaceFirst(at(text, 0, text.length), token, link)).toEqual({ value: `Look: ${link} done`, start: 0, end: `Look: ${link} done`.length });
+  });
+
+  it('follows the text typed after a placeholder that is taken out', () => {
+    const text = `${token}\nnext`;
+    expect(replaceFirst(at(text, text.length), `${token}\n`, '')).toEqual({ value: 'next', start: 4, end: 4 });
+  });
+
+  it('changes nothing when the text is not there', () => {
+    const state = at('nothing here', 3);
+    expect(replaceFirst(state, token, link)).toBe(state);
   });
 });

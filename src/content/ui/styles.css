@@ -1088,8 +1088,11 @@
   font-size: 12px;
 }
 
-.ghost.count.on {
-  color: var(--accent);
+.ghost.count.off,
+.ghost.count.off:hover {
+  background: var(--accent-muted);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+  color: var(--fg);
 }
 
 .ghost.labelled {

@@ -380,6 +380,7 @@ function FileViewImpl(p: FileViewProps) {
               wrap={wrap}
               full={full}
               threads={threads}
+              tracking={threads.length < p.threads.length}
               showThreads={threadsShown}
               language={language}
               onCreate={createThread}
@@ -473,14 +474,14 @@ function FileViewImpl(p: FileViewProps) {
         <span class="tools">
           {p.threads.length > 0 && p.showComments && (
             <button
-              class={`ghost count${showThreads ? ' on' : ''}`}
+              class={`ghost count${showThreads ? '' : ' off'}`}
               title={showThreads ? 'Hide comments' : 'Show comments'}
-              aria-pressed={showThreads}
+              aria-label={showThreads ? `Hide the comments of this file (${p.threads.length})` : `Show the hidden comments of this file (${p.threads.length})`}
               onClick={() => setShowThreads(!showThreads)}
             >
-              <Icon name="commentDiscussion" />
+              <Icon name={showThreads ? 'commentDiscussion' : 'eyeClosed'} />
               {p.threads.length}
-              {openThreads > 0 && ` · ${openThreads} open`}
+              {showThreads ? openThreads > 0 && ` · ${openThreads} open` : ' hidden'}
             </button>
           )}
           <button

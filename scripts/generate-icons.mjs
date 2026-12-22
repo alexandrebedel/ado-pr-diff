@@ -52,6 +52,7 @@ const OCTICONS = {
   alertFill: 'alert-fill',
   xCircleFill: 'x-circle-fill',
   info: 'info',
+  eyeClosed: 'eye-closed',
 };
 
 const EXTENSIONS = `cs csx csproj sln slnx props targets config resx xml xaml xsd xsl json jsonc json5 ts tsx mts cts d.ts js jsx mjs cjs
