@@ -56,6 +56,7 @@ It works on pull requests at `dev.azure.com/<organization>/…` and at the older
 ## Comments
 
 - Threads sit on their lines, aligned with the code. Read, reply, resolve and reactivate them in place. **Reply and resolve** does both at once.
+- Threads refresh when you come back to the tab, at most once a minute: replies and status changes made by others show without a reload.
 - The status menu at the top of a thread sets any status: active, pending, resolved, won't fix, closed or by design.
 - Copy a link to a thread, or start a work item from it: the new work item form opens with the pull request, the file and the comments in its description.
 - A file link from the Overview tab opens the file and scrolls to its thread.
@@ -93,10 +94,12 @@ It works on pull requests at `dev.azure.com/<organization>/…` and at the older
 ## Reviews
 
 - **Start a review** keeps your comments pending, in a dashed **Draft** block that only you can see. They're stored in your browser until you submit, and shared between tabs open on the same pull request. Edit or delete one from its block.
+- While a review is in progress, a reply or a comment on a whole file joins it with **Add review comment**. A pending reply shows in its thread as a **Draft reply**. **Reply and resolve** gives way to **Add single comment**, and **Resolve** stays under the thread. In the Overview tab, replies are always published right away.
 - **Review changes** lists them: go to one, edit it or delete it from there. A comment written on other updates than the ones shown says so, and going to it switches to those updates.
 - It publishes them all at once, with an overall comment and a vote: Approve, Approve with suggestions, Wait for author, or Reject. **Comment** publishes without voting, and the menu shows the vote you already cast.
 - The overall comment and the vote you picked are kept if the menu closes.
 - **Add single comment** publishes right away.
+- Deleting a pending comment, or all of them, offers **Undo**, in a banner of its own and in the **Review changes** menu.
 - On a completed or abandoned pull request, Azure DevOps refuses votes, so only comments are offered.
 - If publishing fails partway, the panel shows what was already published and which step failed.
 
