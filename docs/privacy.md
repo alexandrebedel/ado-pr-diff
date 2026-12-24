@@ -2,7 +2,7 @@
 
 *Last updated: November 28, 2026*
 
-ADO PR Diff has no server, no analytics and no tracking. The developer never receives any of your data, and nothing is sold or shared.
+Better PR Diffs has no server, no analytics and no tracking. The developer never receives any of your data, and nothing is sold or shared.
 
 ## What it reads
 
