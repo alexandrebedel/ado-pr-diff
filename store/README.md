@@ -8,12 +8,21 @@ The release workflow uploads each new version, once its [setup](../docs/developm
 
 ## Store listing
 
-**Description** (the summary comes from the manifest: *GitHub-style "Files changed" view for Azure DevOps pull requests.*)
+The name and the summary come from the manifest (`build.mjs`), so they change with the next version:
+
+| Field | Value | Limit |
+|---|---|---|
+| Name | `Better PR Diffs for Azure DevOps` | 75 characters, 45 on Firefox |
+| Summary | `GitHub-style code review for pull requests: every file on one page, with syntax highlighting, a file tree and inline comments.` | 132 characters |
+
+The repository, the zips and the store addresses keep the original name, `ado-pr-diff`.
+
+**Description**, to paste in the dashboard. Keep each search term ("Azure DevOps", "pull request"…) under five uses: the store treats more as [keyword spam](https://developer.chrome.com/docs/webstore/spam-faq/).
 
 ```text
-ADO PR Diff replaces the Files tab of Azure DevOps pull requests with a GitHub-style "Files changed" view. Open a pull request on dev.azure.com (or your-organization.visualstudio.com), go to the Files tab, and review.
+Better PR Diffs makes code review on Azure DevOps easier to read. The Files tab of a pull request becomes a GitHub-style "Files changed" view, with syntax highlighting. Open a pull request on dev.azure.com (or your-organization.visualstudio.com), go to the Files tab, and review.
 
-• The whole PR on one page: every file stacked and syntax-highlighted, with changed words marked inside the line. Unified or split view, and any file expands to its full content.
+• The whole PR on one page: every file stacked, added files included, with changed words marked inside the line. Unified or split view, and any file expands to its full content.
 • A file tree that keeps up: filter by name or extension, hide viewed files. The "Viewed" checkbox stays in sync with Azure DevOps.
 • Compare any updates: one update, a range, or all changes. A banner tells you when the author pushes something new.
 • Comment like on GitHub: inline threads, a Markdown editor with preview, code suggestions, @ mentions, and drafts that survive a reload.
@@ -24,15 +33,15 @@ ADO PR Diff replaces the Files tab of Azure DevOps pull requests with a GitHub-s
 • Search the whole PR: Ctrl+F also finds matches in collapsed context and in files not rendered yet.
 • Keyboard friendly: n / p for the next or previous file, j / k for the next or previous change, v to mark a file as viewed.
 • Built for big PRs: diffing and highlighting run in web workers, so 100+ files don't freeze the tab.
-• Light and dark, following your Azure DevOps theme.
+• Light and dark, following the theme of the site.
 
 The "ADO view" button brings the native view back at any time.
 
-Privacy: everything runs in your browser with your Azure DevOps session. No token, no server, no analytics. Network calls only go to Azure DevOps (dev.azure.com or your-organization.visualstudio.com).
+Privacy: everything runs in your browser with your existing session. No token, no server, no analytics. Network calls only go to Azure DevOps (dev.azure.com or your-organization.visualstudio.com).
 
 Open source: https://github.com/alexandrebedel/ado-pr-diff
 
-Not affiliated with Microsoft or GitHub.
+Previously named ADO PR Diff. Not affiliated with Microsoft or GitHub.
 ```
 
 | Field | Value |

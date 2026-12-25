@@ -106,7 +106,7 @@ function renderApp() {
       fallback={() => (
         <div class="root" data-theme={theme}>
           <div class="blank">
-            <span class="error-text">ADO PR Diff stopped after an error.</span>
+            <span class="error-text">Better PR Diffs stopped after an error.</span>
             <button class="btn" onClick={disable}>
               ADO view
             </button>

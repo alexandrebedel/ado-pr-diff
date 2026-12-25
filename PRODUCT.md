@@ -41,7 +41,7 @@ La vue reprend fidèlement le « Files changed » de GitHub, apparence comprise 
 
 ## Evidence on Hand
 
-Tester sur de vraies PR Azure DevOps de tailles variées : au moins une grosse PR (plus de 100 fichiers, nombreuses mises à jour et fils de commentaires) et une petite PR de styles. Icône de l'extension dans `icons/` (source `icon.svg`, rendue en PNG de 16 à 128 px) : une tuile sombre avec des lignes de diff grises, vertes et rouges.
+Tester sur de vraies PR Azure DevOps de tailles variées : au moins une grosse PR (plus de 100 fichiers, nombreuses mises à jour et fils de commentaires) et une petite PR de styles. Icône de l'extension dans `icons/`, en deux dessins : `icon-small.svg` pour 16 et 32 px (une barre rouge avec un −, une barre verte avec un +), `icon.svg` pour 48 et 128 px (les mêmes barres entre deux lignes grises, avec le mot modifié en clair). Dans les deux, une tuile sombre et la suppression au-dessus de l'ajout.
 
 ## Product Principles
 

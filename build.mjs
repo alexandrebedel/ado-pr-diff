@@ -11,9 +11,9 @@ const ICON_SIZES = [16, 32, 48, 128];
 
 const manifest = {
   manifest_version: 3,
-  name: dev ? 'ADO PR Diff (dev)' : 'ADO PR Diff',
+  name: dev ? 'Better PR Diffs for Azure DevOps (dev)' : 'Better PR Diffs for Azure DevOps',
   version: pkg.version,
-  description: 'GitHub-style "Files changed" view for Azure DevOps pull requests.',
+  description: 'GitHub-style code review for pull requests: every file on one page, with syntax highlighting, a file tree and inline comments.',
   icons: Object.fromEntries(ICON_SIZES.map((size) => [size, `icons/icon-${size}.png`])),
   homepage_url: 'https://github.com/alexandrebedel/ado-pr-diff',
   permissions: ['storage', 'scripting'],

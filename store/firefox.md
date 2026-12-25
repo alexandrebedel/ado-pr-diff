@@ -17,15 +17,17 @@ The add-on ID is `ado-pr-diff@alexandrebedel` (in `build.mjs`). Keep it: changin
 
 | Field | Value |
 |---|---|
-| Name | `ADO PR Diff` (from the manifest) |
+| Name | `Better PR Diffs for Azure DevOps` (from the manifest at the first submission, 45 characters at most) |
 | Add-on URL | `ado-pr-diff` |
-| Summary | `GitHub-style "Files changed" view for Azure DevOps pull requests.` (from the manifest) |
+| Summary | `GitHub-style code review for pull requests: every file on one page, with syntax highlighting, a file tree and inline comments.` (from the manifest at the first submission) |
 | Description | The Chrome listing's description |
 | Category | Web Development |
 | Support email | Optional, leave empty to keep the address private |
 | Support website | `https://github.com/alexandrebedel/ado-pr-diff/issues` |
 | License | MIT |
 | Privacy policy | Tick it and paste [docs/privacy.md](../docs/privacy.md) |
+
+After a change of name or summary, check both on the add-on's page and edit them there if they kept the old text.
 
 **Notes to reviewer**: paste [firefox-reviewers.txt](firefox-reviewers.txt), with the version in place of `<version>`. The release workflow sends the same file with each version, so keep it up to date.
 

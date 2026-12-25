@@ -2,7 +2,7 @@
   <img src="icons/icon.svg" width="96" height="96" alt="">
 </p>
 
-<h1 align="center">ADO PR Diff</h1>
+<h1 align="center">Better PR Diffs for Azure DevOps</h1>
 
 <p align="center">A browser extension that replaces the <b>Files</b> tab of Azure DevOps pull requests with a GitHub-style "Files changed" view, and shows the comment threads of the <b>Overview</b> tab the same way.</p>
 
@@ -13,7 +13,7 @@
   <a href="https://github.com/alexandrebedel/ado-pr-diff/actions/workflows/ci.yml"><img src="https://github.com/alexandrebedel/ado-pr-diff/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-![ADO PR Diff showing a pull request: file tree, syntax-highlighted diff, a build warning and a comment thread](docs/images/files-view.png)
+![Better PR Diffs showing a pull request: file tree, syntax-highlighted diff, a build warning and a comment thread](docs/images/files-view.png)
 
 <sub>Demo pull request with sample data.</sub>
 
