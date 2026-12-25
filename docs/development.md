@@ -15,7 +15,7 @@
 
 Run `npm run icons` after updating `@primer/octicons` or `material-icon-theme`, or after changing the icon lists in `scripts/generate-icons.mjs`.
 
-The extension's own icon lives in `icons/`: `icon.svg` is the source, and `icon-16.png` to `icon-128.png` are rendered from it at those exact sizes (with a transparent background). The build copies the PNGs into the extension.
+The extension's own icon lives in `icons/`, drawn twice so it stays sharp: `icon-small.svg` is the source of `icon-16.png` and `icon-32.png` (toolbar), and `icon.svg` the source of `icon-48.png` and `icon-128.png` (extensions page, stores). Render each at its exact size, with a transparent background: the shapes sit on whole pixels at 16, 32 and 48. The build copies the PNGs into the extension.
 
 ## Continuous integration
 
