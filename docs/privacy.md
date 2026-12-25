@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: November 28, 2026*
+*Last updated: December 25, 2026*
 
 Better PR Diffs has no server, no analytics and no tracking. The developer never receives any of your data, and nothing is sold or shared.
 
